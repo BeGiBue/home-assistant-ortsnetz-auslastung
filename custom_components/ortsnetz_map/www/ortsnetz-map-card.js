@@ -1,4 +1,4 @@
-// Ortsnetz Map Card v3.3.0
+// Ortsnetz Map Card v3.3.1
 // MapLibre GL wird von der Integration selbst ausgeliefert (kein externes CDN).
 const MAPLIBRE_VERSION = "6.4.1";
 const MAPLIBRE_BASE = "/ortsnetz_map/maplibre";
@@ -1323,7 +1323,8 @@ class OrtsnetzMapCard extends HTMLElement {
           </label>`;
         }
       }
-      if (counts[EMERGENCY_KEY] > 0 || !this._enabled.has(EMERGENCY_KEY)) {
+      // Immer sichtbar, auch bei 0 Meldungen: So sieht man, dass die Karte Notstrom kennt.
+      {
         const on = this._enabled.has(EMERGENCY_KEY);
         body += `<div class="legend-subgroup">${T.g_emergency}:</div>`;
         body += `<label class="legend-row ${on ? "" : "off"}">
