@@ -848,6 +848,154 @@ describe("Startfehler", () => {
   });
 });
 
+// ---- Notstrom (emergency_power_active) -----------------------------------------
+
+describe("Notstrom", () => {
+  const EMERGENCY = { latitude: 52.1, longitude: 13.1, l1_v: -1, l2_v: -1, l3_v: -1, emergency_power_active: true, public_id: "notstrom01" };
+  const popupFake = (popups) => ({
+    ...fakeMapLibre,
+    Popup: class {
+      constructor(options) { this.options = options; popups.push(this); }
+      setLngLat(at) { this.at = at; return this; }
+      setHTML(html) { this.html = html; return this; }
+      addTo() { return this; }
+      getElement() { return null; }
+      remove() {}
+    },
+  });
+
+  it("zeigt Punkte mit aktivem Notstrom als eigenen Marker, nicht im Cluster", () => {
+    const { card, map } = cardWithMap();
+    card._renderPoints({ points: [POINT, EMERGENCY] });
+    expect(map.sources["ortsnetz-points"].data.features).toHaveLength(1);
+    const emergency = markers.filter((marker) => marker.element.dataset.emergency === "true");
+    expect(emergency).toHaveLength(1);
+    expect(emergency[0].lngLat).toEqual([13.1, 52.1]);
+    expect(emergency[0].element.getAttribute("role")).toBe("button");
+    expect(emergency[0].element.getAttribute("aria-label")).toContain("Notstrom");
+    expect(emergency[0].element.querySelector("svg")).not.toBeNull();
+  });
+
+  it("wertet nur true als aktiv, false und null bleiben normale Messpunkte", () => {
+    const { card, map } = cardWithMap();
+    card._renderPoints({ points: [
+      { ...POINT, emergency_power_active: false },
+      { ...POINT, latitude: 53, emergency_power_active: null },
+      { ...POINT, latitude: 54, emergency_power_active: "1" },
+    ] });
+    expect(map.sources["ortsnetz-points"].data.features).toHaveLength(3);
+    expect(markers.filter((marker) => marker.element.dataset.emergency)).toHaveLength(0);
+  });
+
+  it("baut Marker nur bei Änderungen neu, markiert veraltete und entfernt verschwundene", () => {
+    const { card } = cardWithMap();
+    card._renderPoints({ points: [EMERGENCY] });
+    const [marker] = markers;
+    card._renderPoints({ points: [EMERGENCY] });
+    expect(markers).toHaveLength(1);
+    card._renderPoints({ points: [{ ...EMERGENCY, stale: true }] });
+    expect(markers).toHaveLength(1);
+    expect(marker.element.classList.contains("stale")).toBe(true);
+    card._renderPoints({ points: [POINT] });
+    expect(marker.removed).toBe(true);
+  });
+
+  it("öffnet beim Klick und per Enter das Popup mit Hinweis", () => {
+    const { card } = cardWithMap();
+    const popups = [];
+    card._maplibregl = popupFake(popups);
+    card._renderPoints({ points: [EMERGENCY] });
+    const [marker] = markers;
+    marker.element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    marker.element.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(popups).toHaveLength(2);
+    expect(popups[0].at).toEqual([13.1, 52.1]);
+    expect(popups[0].html).toContain("Notstrom aktiv");
+    expect(popups[0].html).toContain("Kein Nachweis einer Netzstörung");
+    expect(popups[0].html).toContain("nicht gemessen");
+  });
+
+  it("nennt im Popup auch „nicht aktiv“, bei unbekanntem Zustand nichts", () => {
+    const card = newCard();
+    expect(card._popupHtml({ emergency_power_active: false })).toContain("Notstrom nicht aktiv");
+    expect(card._popupHtml({ emergency_power_active: "" })).not.toContain("Notstrom");
+    expect(card._popupHtml({})).not.toContain("Notstrom");
+  });
+
+  it("zählt in der Legende die 24-h-Meldungen vom Server und filtert per Häkchen", () => {
+    const { card, map } = cardWithMap();
+    card._legendElement = document.createElement("div");
+    card._legendOpen = true;
+    card._installLegendEvents();
+    card._currentData = {
+      points: [POINT, EMERGENCY],
+      threshold_stats: {
+        normal_measurements: 10, under_voltage_critical_measurements: 0, under_voltage_warning_measurements: 0,
+        over_voltage_warning_measurements: 0, over_voltage_critical_measurements: 0, emergency_power_measurements: 7,
+      },
+    };
+    card._renderLegend();
+    card._renderPoints(card._currentData);
+    const box = card._legendElement.querySelector('input[data-status="emergency"]');
+    expect(box.checked).toBe(true);
+    expect(box.closest(".legend-row").querySelector(".legend-count").textContent).toBe("7");
+
+    box.checked = false;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(markers[0].removed).toBe(true);
+    expect(map.sources["ortsnetz-points"].data.features).toHaveLength(1);
+    // Ausgeblendet bleibt die Zeile sichtbar, damit man sie wieder einschalten kann.
+    expect(card._legendElement.querySelector('input[data-status="emergency"]').checked).toBe(false);
+  });
+
+  it("zählt ohne Serverzahlen die aktuellen Punkte und blendet die Zeile ohne Meldungen aus", () => {
+    const card = newCard();
+    card._legendElement = document.createElement("div");
+    card._legendOpen = true;
+    card._currentData = { points: [POINT, EMERGENCY, { ...EMERGENCY, public_id: "notstrom02" }] };
+    card._renderLegend();
+    const row = card._legendElement.querySelector('input[data-status="emergency"]').closest(".legend-row");
+    expect(row.querySelector(".legend-count").textContent).toBe("2");
+    card._currentData = { points: [POINT] };
+    card._renderLegend();
+    expect(card._legendElement.querySelector('input[data-status="emergency"]')).toBeNull();
+  });
+
+  it("lässt Notstromfenster im Verlauf aus und hinterlegt sie grau", () => {
+    const card = newCard();
+    const base = Date.parse("2026-12-04T12:00:00Z");
+    const at = (minutes) => new Date(base + minutes * 60000).toISOString();
+    const html = card._historyHtml({
+      start: at(0),
+      end: at(30),
+      samples: [
+        { at: at(0), l1_v: 230, l2_v: 231, l3_v: 229, grid_frequency_hz: 50 },
+        { at: at(5), l1_v: 190, l2_v: 190, l3_v: 190, grid_frequency_hz: 49.5, emergency_power_active: true },
+        { at: at(10), l1_v: 230, l2_v: 231, l3_v: 229, grid_frequency_hz: 50 },
+      ],
+    });
+    expect(html).toContain("rgba(100,116,139,0.35)");
+    expect(html).not.toContain("rgba(185,28,28,0.32)");
+    expect(html).toContain("Grau: Notstrom aktiv");
+    // Die Achse reicht nicht bis 190 V bzw. 49,5 Hz hinunter.
+    expect(html).not.toMatch(/>19\d</);
+    expect(html).not.toContain(">49.4");
+  });
+
+  it("räumt Notstrom-Marker beim Entfernen der Card ab", () => {
+    const { card } = cardWithMap();
+    card._renderPoints({ points: [EMERGENCY] });
+    card._destroy();
+    expect(markers[0].removed).toBe(true);
+  });
+
+  it("zeigt die Texte auf Englisch, wenn Home Assistant Englisch nutzt", () => {
+    const card = newCard();
+    card._hass = makeHass({ language: "en" });
+    expect(card._popupHtml({ emergency_power_active: true })).toContain("Emergency power active");
+  });
+});
+
 describe("Kartenhintergrund nicht erreichbar", () => {
   async function mountedCard(hass = makeHass()) {
     window.ortsnetzMapLibre = fakeMapLibre;

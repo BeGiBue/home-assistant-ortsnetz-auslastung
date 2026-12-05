@@ -1,4 +1,4 @@
-// Ortsnetz Map Card v3.2.0
+// Ortsnetz Map Card v3.3.0
 // MapLibre GL wird von der Integration selbst ausgeliefert (kein externes CDN).
 const MAPLIBRE_VERSION = "6.4.1";
 const MAPLIBRE_BASE = "/ortsnetz_map/maplibre";
@@ -69,7 +69,14 @@ const I18N = {
     "e_lat": "Latitude",
     "e_lon": "Longitude",
     "e_ha_hint": "When enabled, the map follows the Home Assistant location set under Settings → System → General.",
-    "description": "Shows measuring points from ortsnetz-auslastung.de around the Home Assistant location."
+    "description": "Shows measuring points from ortsnetz-auslastung.de around the Home Assistant location.",
+    "g_emergency": "Emergency power",
+    "emergency_legend": "active (client report)",
+    "emergency_active": "Emergency power active – reported by the client",
+    "emergency_note": "Not proof of a grid outage: a test or manual disconnection can also trigger it.",
+    "emergency_inactive": "Emergency power not active",
+    "emergency_marker": "Measuring point with emergency power active. Press to open.",
+    "emergency_history": "Grey: emergency power active"
   },
   "de": {
     "basemap": "Kartenhintergrund nicht erreichbar (tiles.openfreemap.org)",
@@ -129,7 +136,14 @@ const I18N = {
     "e_lat": "Breitengrad",
     "e_lon": "Längengrad",
     "e_ha_hint": "Wenn aktiviert, folgt die Karte automatisch dem unter Einstellungen → System → Allgemein hinterlegten Home-Assistant-Standort.",
-    "description": "Zeigt Messpunkte von ortsnetz-auslastung.de rund um den Home-Assistant-Standort."
+    "description": "Zeigt Messpunkte von ortsnetz-auslastung.de rund um den Home-Assistant-Standort.",
+    "g_emergency": "Notstrom",
+    "emergency_legend": "aktiv (Clientmeldung)",
+    "emergency_active": "Notstrom aktiv – vom Client gemeldet",
+    "emergency_note": "Kein Nachweis einer Netzstörung: Auch ein Test oder eine manuelle Netztrennung löst die Meldung aus.",
+    "emergency_inactive": "Notstrom nicht aktiv",
+    "emergency_marker": "Messpunkt mit aktivem Notstrom. Zum Öffnen drücken.",
+    "emergency_history": "Grau: Notstrom aktiv"
   }
 };
 function cardLang(hass) {
@@ -180,7 +194,27 @@ const STALE_AFTER_MS = 20 * 60 * 1000;
 
 const HISTORY_GAP_MS = 12 * 60 * 1000; // größere Lücken unterbrechen die Linie
 const PHASE_COLORS = ["#2563eb", "#db2777", "#0d9488"];
-const BAND_COLORS = { warn: "rgba(245,158,11,0.28)", crit: "rgba(185,28,28,0.32)" };
+const BAND_COLORS = { warn: "rgba(245,158,11,0.28)", crit: "rgba(185,28,28,0.32)", emergency: "rgba(100,116,139,0.35)" };
+
+// Notstrom: Der Client meldet emergency_power_active = true. Die Spannungen sind dann
+// -1 (der Server verwirft sie), der Punkt hat also keinen Spannungsstatus. Er erscheint
+// als eigener Marker mit durchgestrichenem Stecker, immer einzeln (nie im Cluster).
+const EMERGENCY_KEY = "emergency";
+const EMERGENCY_COLOR = "#172033";
+const EMERGENCY_STATS_FIELD = "emergency_power_measurements";
+// Eigenes Symbol: Stecker, rot durchgestrichen, auf dunklem Grund.
+const EMERGENCY_ICON = '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true" focusable="false">'
+  + `<rect width="24" height="24" rx="5" fill="${EMERGENCY_COLOR}"/>`
+  + '<path d="M9 4.5v4.5M15 4.5v4.5M7 9h10v3a5 5 0 0 1-10 0zM12 17v3" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+  + `<path d="M4.5 19.5 19.5 4.5" stroke="${EMERGENCY_COLOR}" stroke-width="4"/>`
+  + '<path d="M4.5 19.5 19.5 4.5" stroke="#fb7185" stroke-width="2" stroke-linecap="round"/></svg>';
+
+// true, false oder null (unbekannt). Nur echte Booleans und deren Text zählen.
+function emergencyState(value) {
+  if (value === true || value === "true") return true;
+  if (value === false || value === "false") return false;
+  return null;
+}
 
 const DEFAULT_SCALE = { criticalLow: 207, warningLow: 218, warningHigh: 242, criticalHigh: 253 };
 
@@ -460,7 +494,7 @@ class OrtsnetzMapCard extends HTMLElement {
     this._lastLoad = 0;
     this._scale = { ...DEFAULT_SCALE };
     this._colors = Object.fromEntries(STATUSES.map((s) => [s.key, s.color]));
-    this._enabled = new Set(STATUSES.map((s) => s.key));
+    this._enabled = new Set([...STATUSES.map((s) => s.key), EMERGENCY_KEY]);
     this._legendOpen = true;
     this._maplibregl = null;
     this._onVisibilityChange = () => this._handleVisibility();
@@ -474,6 +508,9 @@ class OrtsnetzMapCard extends HTMLElement {
     this._sourceHash = null;
     // Torten-Marker je cluster_id.
     this._pieMarkers = new Map();
+    // Notstrom-Marker je Standort und die zugehörigen Punkte.
+    this._emergencyMarkers = new Map();
+    this._emergencyFeatures = [];
     this._paintedColors = null;
     // Erhöht sich bei jedem Auf- und Abbau; veraltete async-Schritte brechen damit ab.
     this._generation = 0;
@@ -568,6 +605,7 @@ class OrtsnetzMapCard extends HTMLElement {
     this._sourceHash = null;
     this._paintedColors = null;
     this._clearPies();
+    this._clearEmergencyMarkers();
     if (this._map) {
       this._map.remove();
       this._map = null;
@@ -630,6 +668,15 @@ class OrtsnetzMapCard extends HTMLElement {
           .ortsnetz-pie svg { display:block; }
           .ortsnetz-pie span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:13px; text-shadow:0 0 3px rgba(0,0,0,.6); pointer-events:none; }
           .ortsnetz-pie:focus-visible { outline:3px solid var(--primary-color, #03a9f4); outline-offset:2px; }
+          /* Notstrom-Marker: Symbol statt Kreis, über den Torten (beide sind MapLibre-Marker,
+             position setzt MapLibre; hier nur die Stapelung). */
+          .ortsnetz-emergency { z-index:2; width:26px; height:26px; box-sizing:border-box; border:2px solid #fff; border-radius:7px; overflow:hidden; cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,.4); line-height:0; }
+          .ortsnetz-emergency.stale { opacity:.45; border-style:dashed; }
+          .ortsnetz-emergency:focus-visible { outline:3px solid var(--primary-color, #03a9f4); outline-offset:2px; }
+          .legend-icon { flex:0 0 auto; width:16px; height:16px; line-height:0; }
+          .popup-emergency { margin:0 0 8px; font-weight:700; color:#be123c; }
+          .popup-emergency-note { margin:-4px 0 8px; font-size:11px; opacity:.75; }
+          .chart-note { font-size:10px; opacity:.7; }
           /* Hinweis der kooperativen Gesten unter Legende und Statuszeile (z-index 5). */
           .maplibregl-cooperative-gesture-screen { z-index:4; }
           .maplibregl-popup-content { background:var(--card-background-color); color:var(--primary-text-color); border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,.25); }
@@ -1043,9 +1090,14 @@ class OrtsnetzMapCard extends HTMLElement {
     const forecastKwh = toNumber(p.pv_forecast_kwh);
     const sampleCount = toNumber(p.sample_count);
     const stale = isStaleFlag(p.stale);
+    const emergency = emergencyState(p.emergency_power_active);
+    const emergencyHtml = emergency === true
+      ? `<div class="popup-emergency">${T.emergency_active}</div><div class="popup-emergency-note">${T.emergency_note}</div>`
+      : emergency === false ? `<div class="popup-muted" style="margin-bottom:6px">${T.emergency_inactive}</div>` : "";
     return `
       <div>
         <div class="popup-title">${T.point_title}</div>
+        ${emergencyHtml}
         ${this._phaseRow("L1", p.l1_v)}
         ${this._phaseRow("L2", p.l2_v)}
         ${this._phaseRow("L3", p.l3_v)}
@@ -1092,11 +1144,16 @@ class OrtsnetzMapCard extends HTMLElement {
 
   _historyHtml(history) {
     const samples = (Array.isArray(history?.samples) ? history.samples : [])
-      .map((sample) => ({
-        t: Date.parse(sample.at),
-        v: [toVoltage(sample.l1_v), toVoltage(sample.l2_v), toVoltage(sample.l3_v)],
-        f: (() => { const f = toNumber(sample.grid_frequency_hz); return f !== null && f > 0 ? f : null; })(),
-      }))
+      .map((sample) => {
+        // Notstromfenster: keine Werte des öffentlichen Netzes, grau hinterlegt.
+        const e = emergencyState(sample.emergency_power_active) === true;
+        return {
+          t: Date.parse(sample.at),
+          e,
+          v: e ? [null, null, null] : [toVoltage(sample.l1_v), toVoltage(sample.l2_v), toVoltage(sample.l3_v)],
+          f: (() => { const f = toNumber(sample.grid_frequency_hz); return !e && f !== null && f > 0 ? f : null; })(),
+        };
+      })
       .filter((sample) => Number.isFinite(sample.t))
       .sort((a, b) => a.t - b.t);
     if (!samples.length) return `<span class="popup-muted">${texts(this._hass).no_history}</span>`;
@@ -1109,7 +1166,7 @@ class OrtsnetzMapCard extends HTMLElement {
     // Gelbe und rote Hintergrundbereiche, wo ein Messwert eine Grenze verletzt (Rot hat Vorrang).
     const bands = [];
     samples.forEach((sample, index) => {
-      const severity = this._worstSeverity(sample.v);
+      const severity = sample.e ? "emergency" : this._worstSeverity(sample.v);
       if (!severity) return;
       const next = samples[index + 1]?.t ?? sample.t + 5 * 60 * 1000;
       bands.push({ from: sample.t, to: Math.min(next, sample.t + 10 * 60 * 1000), severity });
@@ -1125,8 +1182,9 @@ class OrtsnetzMapCard extends HTMLElement {
       series: phasesPresent.map((i) => ({ color: PHASE_COLORS[i], value: (sample) => sample.v[i] })),
       minSpan: 8, decimals: 0,
     });
+    const emergencyBands = bands.filter((band) => band.severity === "emergency");
     const frequencyChart = this._lineChart({
-      samples, start, end, bands: [],
+      samples, start, end, bands: emergencyBands,
       series: [{ color: "var(--primary-color, #03a9f4)", value: (sample) => sample.f }],
       minSpan: 0.2, decimals: 2,
     });
@@ -1135,7 +1193,8 @@ class OrtsnetzMapCard extends HTMLElement {
       <div class="chart-title"><span>${texts(this._hass).voltage24}</span><span>${legend}</span></div>
       ${voltageChart || `<span class="popup-muted">${texts(this._hass).no_voltage}</span>`}
       <div class="chart-title"><span>${texts(this._hass).freq24}</span><span>Hz</span></div>
-      ${frequencyChart || `<span class="popup-muted">${texts(this._hass).no_freq}</span>`}`;
+      ${frequencyChart || `<span class="popup-muted">${texts(this._hass).no_freq}</span>`}
+      ${emergencyBands.length ? `<div class="chart-note">${texts(this._hass).emergency_history}</div>` : ""}`;
   }
 
   _lineChart({ samples, series, start, end, bands, minSpan, decimals }) {
@@ -1214,7 +1273,7 @@ class OrtsnetzMapCard extends HTMLElement {
 
   // Bevorzugt die Zähler der letzten 24 Stunden vom Server, sonst die aktuellen Messpunkte.
   _statusCounts() {
-    const counts = Object.fromEntries(STATUSES.map((s) => [s.key, 0]));
+    const counts = Object.fromEntries([...STATUSES.map((s) => [s.key, 0]), [EMERGENCY_KEY, 0]]);
     let withForecast = false;
     for (const point of this._currentData?.points || []) {
       if (forecastYield(point) !== null) withForecast = true;
@@ -1226,10 +1285,16 @@ class OrtsnetzMapCard extends HTMLElement {
       for (const s of STATUSES) counts[s.key] = Number(stats[STATS_FIELDS[s.key]]);
     } else {
       for (const point of this._currentData?.points || []) {
+        if (emergencyState(point.emergency_power_active) === true) continue;
         const status = this._pointStatus(point);
         if (status) counts[status.key] += 1;
       }
     }
+    // Notstrom: Meldungen der letzten 24 Stunden vom Server, sonst die aktuellen Punkte.
+    const emergencyStats = toNumber(stats?.[EMERGENCY_STATS_FIELD]);
+    counts[EMERGENCY_KEY] = fromServer && emergencyStats !== null && emergencyStats >= 0
+      ? emergencyStats
+      : (this._currentData?.points || []).filter((point) => emergencyState(point.emergency_power_active) === true).length;
     return { counts, withForecast, fromServer: Boolean(fromServer) };
   }
 
@@ -1257,6 +1322,16 @@ class OrtsnetzMapCard extends HTMLElement {
             <input type="checkbox" data-status="${s.key}" ${on ? "checked" : ""}>
           </label>`;
         }
+      }
+      if (counts[EMERGENCY_KEY] > 0 || !this._enabled.has(EMERGENCY_KEY)) {
+        const on = this._enabled.has(EMERGENCY_KEY);
+        body += `<div class="legend-subgroup">${T.g_emergency}:</div>`;
+        body += `<label class="legend-row ${on ? "" : "off"}">
+            <span class="legend-icon">${EMERGENCY_ICON}</span>
+            <span class="legend-text">${T.emergency_legend}</span>
+            <span class="legend-count">${counts[EMERGENCY_KEY]}</span>
+            <input type="checkbox" data-status="${EMERGENCY_KEY}" ${on ? "checked" : ""}>
+          </label>`;
       }
       if (withForecast) {
         body += `<div class="legend-group legend-size">${T.marker_size}</div><div>${T.pv_yield}</div>`;
@@ -1395,9 +1470,31 @@ class OrtsnetzMapCard extends HTMLElement {
   _renderPoints(data) {
     if (Array.isArray(data?.points)) {
       const features = [];
+      const emergencyFeatures = [];
       for (const point of data.points) {
         const coordinates = toCoordinate(point);
         if (!coordinates) continue;
+        const emergency = emergencyState(point.emergency_power_active);
+        if (emergency === true) {
+          // Eigener Marker statt Kreis; nie im Cluster, weil es keinen Spannungsstatus gibt.
+          if (!this._enabled.has(EMERGENCY_KEY)) continue;
+          emergencyFeatures.push({
+            type: "Feature",
+            geometry: { type: "Point", coordinates },
+            properties: {
+              emergency_power_active: true,
+              stale: this._isStale(point),
+              l1_v: point.l1_v ?? "",
+              l2_v: point.l2_v ?? "",
+              l3_v: point.l3_v ?? "",
+              grid_frequency_hz: point.grid_frequency_hz ?? "",
+              sample_count: point.sample_count ?? "",
+              observed_at: point.observed_at ?? "",
+              public_id: point.public_id ?? "",
+            },
+          });
+          continue;
+        }
         const status = this._pointStatus(point);
         if (!status || !this._enabled.has(status.key)) continue;
 
@@ -1417,13 +1514,72 @@ class OrtsnetzMapCard extends HTMLElement {
           forecast_kwh_per_kwp_day: forecastValue(point) ?? "",
           pv_forecast_kwh: point.pv_forecast_kwh ?? "",
           public_id: point.public_id ?? "",
+          emergency_power_active: emergency === false ? false : "",
         };
         features.push({ type: "Feature", geometry: { type: "Point", coordinates }, properties });
       }
       this._allFeatures = features;
       this._featuresHash = hashString(JSON.stringify(features));
+      this._emergencyFeatures = emergencyFeatures;
     }
     this._syncSource();
+    this._syncEmergencyMarkers();
+  }
+
+  // ---- Notstrom-Marker ------------------------------------------------------
+
+  // Ein HTML-Marker je Standort mit aktivem Notstrom. Marker überstehen Stilwechsel,
+  // werden nur bei geänderten Daten neu gebaut und öffnen das Popup per Klick oder Taste.
+  _syncEmergencyMarkers() {
+    const map = this._map;
+    if (!map || !this._maplibregl) return;
+    const seen = new Set();
+    for (const feature of this._emergencyFeatures) {
+      const p = feature.properties;
+      const id = p.public_id ? `id:${p.public_id}` : `at:${feature.geometry.coordinates.join(",")}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const signature = JSON.stringify(feature);
+      let marker = this._emergencyMarkers.get(id);
+      if (!marker) {
+        const element = document.createElement("div");
+        element.className = "ortsnetz-emergency";
+        element.dataset.emergency = "true";
+        element.setAttribute("role", "button");
+        element.setAttribute("tabindex", "0");
+        element.innerHTML = EMERGENCY_ICON;
+        const open = (event) => {
+          event.stopPropagation();
+          event.preventDefault();
+          this._openPopup(this._maplibregl, marker.ortsnetzFeature);
+        };
+        element.addEventListener("click", open);
+        element.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") open(event);
+        });
+        marker = new this._maplibregl.Marker({ element }).setLngLat(feature.geometry.coordinates).addTo(map);
+        this._emergencyMarkers.set(id, marker);
+      }
+      if (marker.ortsnetzSignature !== signature) {
+        marker.setLngLat(feature.geometry.coordinates);
+        const element = marker.getElement();
+        element.classList.toggle("stale", isStaleFlag(p.stale));
+        element.setAttribute("aria-label", texts(this._hass).emergency_marker);
+        element.title = texts(this._hass).emergency_active;
+        marker.ortsnetzFeature = feature;
+        marker.ortsnetzSignature = signature;
+      }
+    }
+    for (const [id, marker] of this._emergencyMarkers) {
+      if (seen.has(id)) continue;
+      marker.remove();
+      this._emergencyMarkers.delete(id);
+    }
+  }
+
+  _clearEmergencyMarkers() {
+    for (const marker of this._emergencyMarkers.values()) marker.remove();
+    this._emergencyMarkers.clear();
   }
 
   _featureCollection() {

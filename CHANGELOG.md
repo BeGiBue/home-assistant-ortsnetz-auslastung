@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.3.0 — 2026-12-05
+
+- **New: emergency power reports.** Sites that report `emergency_power_active: true` now appear as their own marker (crossed-out plug), always on their own and never inside a cluster. Before, these sites were missing from the map because their voltages are reported as −1. The popup shows “Emergency power active – reported by the client” with a note that this does not prove a grid outage, or “Emergency power not active” for an explicit `false`. The legend has an “Emergency power” row with the reports of the last 24 hours and a checkbox to hide the markers. In the 24-hour charts, emergency windows are left out and shaded grey. / **Neu: Notstrommeldungen.** Standorte mit `emergency_power_active: true` erscheinen als eigener Marker (durchgestrichener Stecker), immer einzeln und nie im Cluster. Bisher fehlten sie auf der Karte, weil ihre Spannungen als −1 gemeldet werden. Das Popup zeigt „Notstrom aktiv – vom Client gemeldet“ mit dem Hinweis, dass das keine Netzstörung belegt, bei ausdrücklichem `false` „Notstrom nicht aktiv“. Die Legende hat eine Zeile „Notstrom“ mit den Meldungen der letzten 24 Stunden und einem Häkchen zum Ausblenden. In den 24-Stunden-Verläufen bleiben Notstromfenster ausgespart und sind grau hinterlegt.
+
+No changes to configuration or to the integration's data fetching. / Keine Änderungen an der Konfiguration oder am Datenabruf der Integration.
+
 ## 3.2.0 — 2026-11-23
 
 - **New: appearance light / dark / automatic.** The card editor has a new “Appearance” option. “Automatic” (default) follows the active Home Assistant theme as before; “Light” and “Dark” fix the map, legend, status line and popup regardless of the theme. YAML: `theme: auto | light | dark`. / **Neu: Ansicht hell / dunkel / automatisch.** Im Karten-Editor gibt es die neue Option „Ansicht“. „Automatisch“ (Standard) folgt wie bisher dem aktiven Home-Assistant-Theme; „Hell“ und „Dunkel“ legen Karte, Legende, Statuszeile und Popup unabhängig vom Theme fest. YAML: `theme: auto | light | dark`.
