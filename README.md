@@ -18,6 +18,7 @@ Home Assistant integration with a dashboard card for the public measuring points
 - Marker color by the worst value of all measured phases. Marker size by expected PV yield (kWh/kWp/day).
 - Collapsible legend with the readings of the last 24 hours per status. Checkboxes hide single statuses.
 - Popup with L1/L2/L3, grid frequency, PV forecast and two 24-hour charts (voltage and frequency). Outdated readings are shown transparent.
+- Sites reporting emergency power get their own marker (crossed-out plug), never inside a cluster. The report comes from the site's client and does not prove a grid outage.
 - Cooperative gestures (can be turned off), light/dark appearance (fixed or following the active theme), OpenFreeMap vector map without API key, visual editor.
 - On-demand fetching without background polling and a shared 5-minute cache. The card loads automatically without a dashboard resource.
 
@@ -45,6 +46,7 @@ Home-Assistant-Integration mit Dashboard-Karte für die öffentlichen Messpunkte
 - Die Markerfarbe richtet sich nach dem schlechtesten Wert aller gemessenen Phasen. Die Markergröße richtet sich nach dem erwarteten PV-Ertrag (kWh/kWp/Tag).
 - Einklappbare Legende mit den Messungen der letzten 24 Stunden je Status. Häkchen blenden einzelne Status aus.
 - Popup mit L1/L2/L3, Netzfrequenz, PV-Forecast und zwei 24-Stunden-Verläufen (Spannung und Frequenz). Veraltete Messungen erscheinen transparent.
+- Standorte mit gemeldetem Notstrom bekommen einen eigenen Marker (durchgestrichener Stecker), nie im Cluster. Die Meldung kommt vom Client des Standorts und belegt keine Netzstörung.
 - Kooperative Gesten (abschaltbar), helle/dunkle Ansicht (fest oder nach dem aktiven Theme), OpenFreeMap-Vektorkarte ohne API-Key, grafischer Editor.
 - Bedarfsgesteuerter Abruf ohne Hintergrund-Polling mit gemeinsamem 5-Minuten-Cache. Die Karte wird automatisch geladen und braucht keine Dashboard-Ressource.
 
