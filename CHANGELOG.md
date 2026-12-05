@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.3.1 — 2026-12-05
+
+- **Fix: The legend always shows the “Emergency power” row**, also with 0 reports. Before, it only appeared once a site reported emergency power. / **Fix: Die Legende zeigt die Zeile „Notstrom“ immer**, auch bei 0 Meldungen. Bisher erschien sie erst, wenn ein Standort Notstrom meldete.
+
 ## 3.3.0 — 2026-12-05
 
 - **New: emergency power reports.** Sites that report `emergency_power_active: true` now appear as their own marker (crossed-out plug), always on their own and never inside a cluster. Before, these sites were missing from the map because their voltages are reported as −1. The popup shows “Emergency power active – reported by the client” with a note that this does not prove a grid outage, or “Emergency power not active” for an explicit `false`. The legend has an “Emergency power” row with the reports of the last 24 hours and a checkbox to hide the markers. In the 24-hour charts, emergency windows are left out and shaded grey. / **Neu: Notstrommeldungen.** Standorte mit `emergency_power_active: true` erscheinen als eigener Marker (durchgestrichener Stecker), immer einzeln und nie im Cluster. Bisher fehlten sie auf der Karte, weil ihre Spannungen als −1 gemeldet werden. Das Popup zeigt „Notstrom aktiv – vom Client gemeldet“ mit dem Hinweis, dass das keine Netzstörung belegt, bei ausdrücklichem `false` „Notstrom nicht aktiv“. Die Legende hat eine Zeile „Notstrom“ mit den Meldungen der letzten 24 Stunden und einem Häkchen zum Ausblenden. In den 24-Stunden-Verläufen bleiben Notstromfenster ausgespart und sind grau hinterlegt.

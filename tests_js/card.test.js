@@ -948,7 +948,7 @@ describe("Notstrom", () => {
     expect(card._legendElement.querySelector('input[data-status="emergency"]').checked).toBe(false);
   });
 
-  it("zählt ohne Serverzahlen die aktuellen Punkte und blendet die Zeile ohne Meldungen aus", () => {
+  it("zählt ohne Serverzahlen die aktuellen Punkte und zeigt die Zeile auch ohne Meldungen", () => {
     const card = newCard();
     card._legendElement = document.createElement("div");
     card._legendOpen = true;
@@ -958,7 +958,10 @@ describe("Notstrom", () => {
     expect(row.querySelector(".legend-count").textContent).toBe("2");
     card._currentData = { points: [POINT] };
     card._renderLegend();
-    expect(card._legendElement.querySelector('input[data-status="emergency"]')).toBeNull();
+    const empty = card._legendElement.querySelector('input[data-status="emergency"]');
+    expect(empty).not.toBeNull();
+    expect(empty.checked).toBe(true);
+    expect(empty.closest(".legend-row").querySelector(".legend-count").textContent).toBe("0");
   });
 
   it("lässt Notstromfenster im Verlauf aus und hinterlegt sie grau", () => {
