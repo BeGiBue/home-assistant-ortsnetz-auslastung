@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.4.0 — 2026-12-10
+
+- **New: screen height.** The card editor has a new “Height” option. “From the layout grid” (default) works as before. “Screen height in landscape” makes the map fill the screen below the top bar on laptops and landscape tablets, so it is no longer half a screen high and stretched wide. In portrait (phones) it stays 8 grid rows high. The layout tab then sets only the width. YAML: `height: grid | screen`. / **Neu: Bildschirmhöhe.** Der Card-Editor hat die neue Option „Höhe“. „Nach Layout-Raster“ (Standard) bleibt wie bisher. Mit „Bildschirmhöhe im Querformat“ füllt die Karte auf Laptops und quer gehaltenen Tablets den Bildschirm unter der Kopfleiste, statt einen halben Bildschirm hoch und breit gezogen zu sein. Im Hochformat (Handy) bleibt sie 8 Rasterzeilen hoch. Der Tab „Layout“ bestimmt dann nur die Breite. YAML: `height: grid | screen`.
+
 ## 3.3.1 — 2026-12-05
 
 - **Fix: The legend always shows the “Emergency power” row**, also with 0 reports. Before, it only appeared once a site reported emergency power. / **Fix: Die Legende zeigt die Zeile „Notstrom“ immer**, auch bei 0 Meldungen. Bisher erschien sie erst, wenn ein Standort Notstrom meldete.

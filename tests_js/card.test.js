@@ -1614,3 +1614,60 @@ describe("Ansicht (theme)", () => {
     expect(events.at(-1)).toEqual({ type: "custom:ortsnetz-map-card" });
   });
 });
+
+describe("Höhe (height)", () => {
+  async function cardWith(config) {
+    window.ortsnetzMapLibre = fakeMapLibre;
+    const card = newCard();
+    card.setConfig({ type: "custom:ortsnetz-map-card", ...config });
+    card.hass = makeHass();
+    document.body.appendChild(card);
+    await flush();
+    return { card, map: maps.at(-1), wrap: card.shadowRoot.querySelector(".ortsnetz-wrap") };
+  }
+
+  it("nutzt standardmäßig das Layout-Raster mit 8 Zeilen", async () => {
+    const { card, wrap } = await cardWith({});
+    expect(card._config.height).toBe("grid");
+    expect(card.getGridOptions()).toEqual({ columns: 12, rows: 8, min_columns: 3, min_rows: 3 });
+    expect(wrap.classList.contains("screen-height")).toBe(false);
+  });
+
+  it("meldet bei Bildschirmhöhe rows auto und setzt die eigene Höhe per CSS", async () => {
+    const { card, wrap } = await cardWith({ height: "screen" });
+    expect(card.getGridOptions()).toEqual({ columns: 12, rows: "auto", min_columns: 3 });
+    expect(wrap.classList.contains("screen-height")).toBe(true);
+    const css = card.shadowRoot.querySelector("style").textContent;
+    expect(css).toContain(".ortsnetz-wrap.screen-height { height:504px; }");
+    expect(css).toMatch(/@media \(orientation: landscape\)[^}]*screen-height \{ height:calc\(100vh/);
+  });
+
+  it("wechselt im Editor ohne Neuaufbau und ersetzt ungültige Werte", async () => {
+    const { card, map, wrap } = await cardWith({});
+    card.setConfig({ type: "custom:ortsnetz-map-card", height: "screen" });
+    expect(wrap.classList.contains("screen-height")).toBe(true);
+    card.setConfig({ type: "custom:ortsnetz-map-card", height: "riesig" });
+    expect(card._config.height).toBe("grid");
+    expect(wrap.classList.contains("screen-height")).toBe(false);
+    expect(card._map).toBe(map);
+  });
+
+  it("bietet im Editor beide Höhen, passt den Hinweis an und schreibt grid nicht in die YAML", () => {
+    const editor = document.createElement("ortsnetz-map-card-editor");
+    editor.setConfig({ type: "custom:ortsnetz-map-card" });
+    editor.hass = makeHass();
+    const events = [];
+    editor.addEventListener("config-changed", (event) => events.push(event.detail.config));
+    const select = () => editor.shadowRoot.querySelector('[data-key="height"]');
+    expect([...select().options].map((o) => [o.value, o.textContent])).toEqual([
+      ["grid", "Nach Layout-Raster"], ["screen", "Bildschirmhöhe im Querformat"],
+    ]);
+    select().value = "screen";
+    select().dispatchEvent(new Event("change"));
+    expect(events.at(-1)).toEqual({ type: "custom:ortsnetz-map-card", height: "screen" });
+    expect(editor.shadowRoot.textContent).toContain("bestimmt dann nur die Breite");
+    select().value = "grid";
+    select().dispatchEvent(new Event("change"));
+    expect(events.at(-1)).toEqual({ type: "custom:ortsnetz-map-card" });
+  });
+});
