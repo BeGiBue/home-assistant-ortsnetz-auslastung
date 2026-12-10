@@ -31,6 +31,19 @@ The card uses German when Home Assistant is set to German and English otherwise.
 - A current browser with WebGL 2 and JavaScript module workers. This also applies to kiosk devices and the Companion app WebView.
 - Internet access from the Home Assistant server to `www.ortsnetz-auslastung.de`.
 
+### Installation
+
+1. Open the integration in the Marketplace and install it:
+
+   [![Open in the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=BeGiBue&repository=home-assistant-ortsnetz-auslastung&category=integration)
+
+   Without the button: go to Settings → Marketplace and search for "Ortsnetz Map". Before Home Assistant 2026.11 the same button opens HACS.
+2. Restart Home Assistant if the Marketplace asks for it under Repairs.
+3. Add the integration:
+
+   [![Add integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ortsnetz_map)
+4. Edit the dashboard, select "Add card" and choose "Ortsnetz Map".
+
 Independent community project. It is not part of ortsnetz-auslastung.de, OpenFreeMap / OpenStreetMap or Home Assistant. License: [AGPL-3.0-only](https://github.com/BeGiBue/home-assistant-ortsnetz-auslastung/blob/main/LICENSE).
 
 ## Deutsch
@@ -59,5 +72,18 @@ Ist Home Assistant auf Deutsch eingestellt, erscheint die Karte auf Deutsch. Son
 - Home Assistant 2026.6.0 oder neuer.
 - Aktueller Browser mit WebGL 2 und JavaScript-Modul-Workern. Das gilt auch für Kiosk-Geräte und die WebView der Companion-App.
 - Internetzugriff des Home-Assistant-Servers auf `www.ortsnetz-auslastung.de`.
+
+### Installation
+
+1. Integration im Marketplace öffnen und installieren:
+
+   [![Im Marketplace öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=BeGiBue&repository=home-assistant-ortsnetz-auslastung&category=integration)
+
+   Ohne Button: Einstellungen → Marketplace, nach „Ortsnetz Map“ suchen. Vor Home Assistant 2026.11 führt derselbe Button zu HACS.
+2. Home Assistant neu starten, wenn der Marketplace unter Reparaturen dazu auffordert.
+3. Integration hinzufügen:
+
+   [![Integration hinzufügen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ortsnetz_map)
+4. Dashboard bearbeiten, „Karte hinzufügen“ und „Ortsnetz Map“ wählen.
 
 Unabhängiges Community-Projekt. Es ist nicht Teil von ortsnetz-auslastung.de, OpenFreeMap / OpenStreetMap oder Home Assistant. Lizenz: [AGPL-3.0-only](https://github.com/BeGiBue/home-assistant-ortsnetz-auslastung/blob/main/LICENSE).
