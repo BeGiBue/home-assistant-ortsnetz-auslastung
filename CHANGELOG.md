@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.4.0 — 2026-12-10
+
+- **New: height as a share of the screen.** The card editor has a new “Height” option. “From the layout grid” (default) works as before. With “Share of screen height” you set the height yourself, separately for landscape (laptop, landscape tablet) and portrait (phone), from 20 to 100 % of the screen below the top bar. With 100 % the map fills the screen instead of being half a screen high and stretched wide on a laptop. The layout tab then sets only the width. The height uses the small viewport height (`svh`), so it does not jump when the phone's address bar shows or hides while scrolling. YAML: `height: screen`, `height_landscape`, `height_portrait`. / **Neu: Höhe als Anteil des Bildschirms.** Der Card-Editor hat die neue Option „Höhe“. „Nach Layout-Raster“ (Standard) bleibt wie bisher. Mit „Anteil der Bildschirmhöhe“ stellst du die Höhe selbst ein, getrennt für Querformat (Laptop, Tablet quer) und Hochformat (Handy), von 20 bis 100 % des Bildschirms unter der Kopfleiste. Bei 100 % füllt die Karte den Bildschirm, statt auf dem Laptop einen halben Bildschirm hoch und breit gezogen zu sein. Der Tab „Layout“ bestimmt dann nur die Breite. Die Höhe nutzt die kleine Viewport-Höhe (`svh`) und springt deshalb nicht, wenn auf dem Handy beim Scrollen die Adressleiste ein- oder ausfährt. YAML: `height: screen`, `height_landscape`, `height_portrait`.
+
 ## 3.3.1 — 2026-12-05
 
 - **Fix: The legend always shows the “Emergency power” row**, also with 0 reports. Before, it only appeared once a site reported emergency power. / **Fix: Die Legende zeigt die Zeile „Notstrom“ immer**, auch bei 0 Meldungen. Bisher erschien sie erst, wenn ein Standort Notstrom meldete.

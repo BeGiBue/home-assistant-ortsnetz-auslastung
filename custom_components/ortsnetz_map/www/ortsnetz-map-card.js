@@ -1,4 +1,4 @@
-// Ortsnetz Map Card v3.3.1
+// Ortsnetz Map Card v3.4.0
 // MapLibre GL wird von der Integration selbst ausgeliefert (kein externes CDN).
 const MAPLIBRE_VERSION = "6.4.1";
 const MAPLIBRE_BASE = "/ortsnetz_map/maplibre";
@@ -63,7 +63,13 @@ const I18N = {
     "e_show_legend": "Show legend at bottom right",
     "e_coop": "Two fingers to pan (the page scrolls over the map)",
     "e_coop_hint": "When checked, one finger scrolls the page instead of the map; pan and zoom the map with two fingers, on a computer zoom with Ctrl (Mac: ⌘) + scroll wheel.",
-    "e_size_hint": "Width and height are set only in Home Assistant's “Layout” tab. The map fills the assigned area completely.",
+    "e_size_hint": "Width and height are set in Home Assistant's “Layout” tab. The map fills the assigned area completely.",
+    "e_height": "Height",
+    "e_height_grid": "From the layout grid",
+    "e_height_screen": "Share of screen height",
+    "e_height_landscape": "Landscape (laptop)",
+    "e_height_portrait": "Portrait (phone)",
+    "e_height_hint": "Share of the screen height below the top bar, separately for landscape and portrait; 100 % fills the screen. The layout tab then sets only the width.",
     "e_center": "Map center",
     "e_use_ha": "Use Home Assistant location",
     "e_lat": "Latitude",
@@ -130,7 +136,13 @@ const I18N = {
     "e_show_legend": "Legende unten rechts anzeigen",
     "e_coop": "Zwei Finger zum Verschieben (Seite lässt sich über die Karte scrollen)",
     "e_coop_hint": "Angehakt bewegt ein Finger die Seite statt der Karte; die Karte verschiebt und zoomt man mit zwei Fingern, am Computer zoomt man mit Strg (Mac: ⌘) + Mausrad.",
-    "e_size_hint": "Breite und Höhe werden ausschließlich über Home Assistants Tab „Layout“ eingestellt. Die Karte füllt den dort zugewiesenen Bereich automatisch vollständig aus.",
+    "e_size_hint": "Breite und Höhe werden über Home Assistants Tab „Layout“ eingestellt. Die Karte füllt den dort zugewiesenen Bereich vollständig aus.",
+    "e_height": "Höhe",
+    "e_height_grid": "Nach Layout-Raster",
+    "e_height_screen": "Anteil der Bildschirmhöhe",
+    "e_height_landscape": "Querformat (Laptop)",
+    "e_height_portrait": "Hochformat (Handy)",
+    "e_height_hint": "Anteil der Bildschirmhöhe unter der Kopfleiste, getrennt für Quer- und Hochformat. 100 % füllt den Bildschirm. Der Tab „Layout“ bestimmt dann nur die Breite.",
     "e_center": "Kartenmittelpunkt",
     "e_use_ha": "Home-Assistant-Standort verwenden",
     "e_lat": "Breitengrad",
@@ -260,12 +272,23 @@ const DEFAULT_CONFIG = {
   cooperative_gestures: true,
   // auto: nach dem aktiven Home-Assistant-Theme; light/dark: fest.
   theme: "auto",
+  // grid: Höhe aus dem Layout-Raster; screen: Anteil der Bildschirmhöhe in Prozent,
+  // getrennt für Quer- und Hochformat.
+  height: "grid",
+  height_landscape: 100,
+  height_portrait: 100,
   debug: false,
 };
 const THEMES = ["auto", "light", "dark"];
+const HEIGHTS = ["grid", "screen"];
 
 // Eingaben der Konfiguration: Zahlenbereiche [min, max].
-const CONFIG_RANGES = { zoom: [1, 19], refresh_interval: [60, 3600], latitude: [-90, 90], longitude: [-180, 180] };
+const CONFIG_RANGES = {
+  zoom: [1, 19], refresh_interval: [60, 3600], latitude: [-90, 90], longitude: [-180, 180],
+  height_landscape: [20, 100], height_portrait: [20, 100],
+};
+// Ganzzahlige Eingaben.
+const INTEGER_KEYS = ["refresh_interval", "height_landscape", "height_portrait"];
 
 // Vollständige, bereinigte Konfiguration der Card (Standardwerte ergänzt).
 function normalizeConfig(config) {
@@ -274,6 +297,10 @@ function normalizeConfig(config) {
   merged.refresh_interval = clamp(merged.refresh_interval, ...CONFIG_RANGES.refresh_interval, DEFAULT_CONFIG.refresh_interval);
   merged.phase = ["auto", "L1", "L2", "L3"].includes(String(merged.phase)) ? String(merged.phase) : "auto";
   merged.theme = THEMES.includes(String(merged.theme)) ? String(merged.theme) : "auto";
+  merged.height = HEIGHTS.includes(String(merged.height)) ? String(merged.height) : "grid";
+  for (const key of ["height_landscape", "height_portrait"]) {
+    merged[key] = Math.round(clamp(merged[key], ...CONFIG_RANGES[key], DEFAULT_CONFIG[key]));
+  }
   merged.show_status = merged.show_status !== false;
   merged.show_legend = merged.show_legend !== false;
   merged.debug = merged.debug === true;
@@ -534,6 +561,7 @@ class OrtsnetzMapCard extends HTMLElement {
       this._renderLegend();
     }
     if (this._debugElement) this._debugElement.hidden = !next.debug;
+    if (["height", "height_landscape", "height_portrait"].some(changed)) this._applyHeight();
     if (changed("theme")) {
       const wrap = this._root.querySelector(".ortsnetz-wrap");
       wrap?.classList.toggle("theme-light", next.theme === "light");
@@ -642,6 +670,15 @@ class OrtsnetzMapCard extends HTMLElement {
           .ortsnetz-wrap.theme-light { --primary-background-color:#fafafa; --card-background-color:#fff; --primary-text-color:#212121; --secondary-text-color:#727272; --divider-color:rgba(0,0,0,.12); color-scheme:light; }
           .ortsnetz-wrap.theme-dark { --primary-background-color:#111111; --card-background-color:#1c1c1c; --primary-text-color:#e1e1e1; --secondary-text-color:#9b9b9b; --divider-color:rgba(225,225,225,.12); color-scheme:dark; }
           .ortsnetz-map { width:100%; height:100%; min-height:168px; background:var(--primary-background-color); }
+          /* height: screen. Die Card meldet rows: "auto", ihre Höhe kommt also von hier:
+             Anteil (--ortsnetz-h-*, 0,2 bis 1) des Bildschirms unter der Kopfleiste,
+             abzüglich der Ränder der Ansicht. svh statt dvh: Die Höhe ändert sich nicht,
+             wenn auf dem Handy beim Scrollen die Adressleiste ein- und ausfährt. Sie hängt
+             nicht von der Breite ab, eine auftauchende Scrollbar ändert sie also nicht. */
+          .ortsnetz-wrap.screen-height { --ortsnetz-screen:calc(100svh - var(--header-height, 56px) - 32px); height:max(168px, calc(var(--ortsnetz-screen) * var(--ortsnetz-h-portrait, 1))); }
+          @media (orientation: landscape) {
+            .ortsnetz-wrap.screen-height { height:max(168px, calc(var(--ortsnetz-screen) * var(--ortsnetz-h-landscape, 1))); }
+          }
           .ortsnetz-status { white-space:pre-line; box-sizing:border-box; max-width:min(60%, calc(100% - 140px)); position:absolute; z-index:5; left:10px; bottom:var(--ortsnetz-overlay-bottom, 40px); padding:6px 9px; border-radius:7px; font-size:11px; background:color-mix(in srgb, var(--card-background-color) 92%, transparent); color:var(--primary-text-color); box-shadow:0 1px 4px rgba(0,0,0,.2); pointer-events:none; }
           .ortsnetz-status[hidden] { display:none; }
           .ortsnetz-debug { position:absolute; z-index:5; left:10px; top:10px; margin-left:44px; padding:4px 7px; border-radius:6px; font:11px/1.3 monospace; background:rgba(0,0,0,.72); color:#fff; pointer-events:none; }
@@ -715,6 +752,7 @@ class OrtsnetzMapCard extends HTMLElement {
       </ha-card>`;
 
     this._mapElement = this._root.querySelector(".ortsnetz-map");
+    this._applyHeight();
     this._statusElement = this._root.querySelector(".ortsnetz-status");
     this._debugElement = this._root.querySelector(".ortsnetz-debug");
     this._legendElement = this._root.querySelector(".ortsnetz-legend");
@@ -1344,6 +1382,19 @@ class OrtsnetzMapCard extends HTMLElement {
 
   // ---- Theme ---------------------------------------------------------------
 
+  // Höhe nach Bildschirm (height: screen) oder nach Layout-Raster.
+  _applyHeight() {
+    const wrap = this._root?.querySelector(".ortsnetz-wrap");
+    if (!wrap) return;
+    const screen = this._config.height === "screen";
+    wrap.classList.toggle("screen-height", screen);
+    for (const key of ["landscape", "portrait"]) {
+      const name = `--ortsnetz-h-${key}`;
+      if (screen) wrap.style.setProperty(name, String(this._config[`height_${key}`] / 100));
+      else wrap.style.removeProperty(name);
+    }
+  }
+
   _themeClass() {
     return this._config.theme === "auto" ? "" : ` theme-${this._config.theme}`;
   }
@@ -1868,6 +1919,10 @@ class OrtsnetzMapCard extends HTMLElement {
   getCardSize() { return 6; }
 
   getGridOptions() {
+    // Bildschirmhöhe: Home Assistant übernimmt die Höhe der Card (rows: "auto").
+    if (this._config?.height === "screen") {
+      return { columns: 12, rows: "auto", min_columns: 3 };
+    }
     return {
       columns: 12,
       rows: 8,
@@ -1955,6 +2010,13 @@ class OrtsnetzMapCardEditor extends HTMLElement {
               <option value="light" ${view.theme === "light" ? "selected" : ""}>${T.e_theme_light}</option>
               <option value="dark" ${view.theme === "dark" ? "selected" : ""}>${T.e_theme_dark}</option>
             </select></label>
+            <label class="field">${T.e_height}<select data-key="height">
+              <option value="grid" ${view.height === "grid" ? "selected" : ""}>${T.e_height_grid}</option>
+              <option value="screen" ${view.height === "screen" ? "selected" : ""}>${T.e_height_screen}</option>
+            </select></label>
+            ${view.height === "screen" ? `
+            <label class="field">${T.e_height_landscape}<div class="value-row"><input data-key="height_landscape" type="number" min="20" max="100" step="5" value="${escapeHtml(view.height_landscape)}"><span class="unit">%</span></div></label>
+            <label class="field">${T.e_height_portrait}<div class="value-row"><input data-key="height_portrait" type="number" min="20" max="100" step="5" value="${escapeHtml(view.height_portrait)}"><span class="unit">%</span></div></label>` : ""}
             <label class="field">${T.e_phase}<select data-key="phase">
               <option value="auto" ${view.phase === "auto" ? "selected" : ""}>${T.e_all_phases}</option>
               <option value="L1" ${view.phase === "L1" ? "selected" : ""}>L1</option>
@@ -1967,7 +2029,7 @@ class OrtsnetzMapCardEditor extends HTMLElement {
           <label class="check"><input data-key="show_legend" type="checkbox" ${view.show_legend ? "checked" : ""}>${T.e_show_legend}</label>
           <label class="check"><input data-key="cooperative_gestures" type="checkbox" ${view.cooperative_gestures ? "checked" : ""}>${T.e_coop}</label>
           <div class="hint">${T.e_coop_hint}</div>
-          <div class="hint">${T.e_size_hint}</div>
+          <div class="hint">${view.height === "screen" ? T.e_height_hint : T.e_size_hint}</div>
         </div>
         <div class="section">
           <div class="section-title">${T.e_center}</div>
@@ -1995,7 +2057,7 @@ class OrtsnetzMapCardEditor extends HTMLElement {
       if (value === DEFAULT_CONFIG[name]) delete next[name];
       else next[name] = value;
     };
-    let rerender = key === "use_ha_location";
+    let rerender = key === "use_ha_location" || key === "height";
 
     if (key === "use_ha_location") {
       if (target.checked) {
@@ -2019,7 +2081,7 @@ class OrtsnetzMapCardEditor extends HTMLElement {
       } else {
         const [min, max] = CONFIG_RANGES[key];
         let value = Math.min(max, Math.max(min, number));
-        if (key === "refresh_interval") value = Math.round(value);
+        if (INTEGER_KEYS.includes(key)) value = Math.round(value);
         setValue(key, value);
         rerender = value !== number;
       }
