@@ -20,7 +20,7 @@ Home Assistant integration with a dashboard card for the public measuring points
 - Popup with L1/L2/L3, grid frequency, PV forecast and two 24-hour charts (voltage and frequency). Outdated readings are shown transparent.
 - Sites reporting emergency power get their own marker (crossed-out plug), never inside a cluster. The report comes from the site's client and does not prove a grid outage.
 - Cooperative gestures (can be turned off), light/dark appearance (fixed or following the active theme), OpenFreeMap vector map without API key, visual editor.
-- Optional screen height: in landscape (laptop, tablet) the map fills the screen below the top bar, in portrait it stays 8 grid rows high. YAML: `height: screen`.
+- Optional height as a share of the screen below the top bar, set separately for landscape (laptop) and portrait (phone); 100 % fills the screen. YAML: `height: screen`, `height_landscape: 100`, `height_portrait: 70` (20–100).
 - On-demand fetching without background polling and a shared 5-minute cache. The card loads automatically without a dashboard resource.
 
 The card uses German when Home Assistant is set to German and English otherwise.
@@ -49,7 +49,7 @@ Home-Assistant-Integration mit Dashboard-Karte für die öffentlichen Messpunkte
 - Popup mit L1/L2/L3, Netzfrequenz, PV-Forecast und zwei 24-Stunden-Verläufen (Spannung und Frequenz). Veraltete Messungen erscheinen transparent.
 - Standorte mit gemeldetem Notstrom bekommen einen eigenen Marker (durchgestrichener Stecker), nie im Cluster. Die Meldung kommt vom Client des Standorts und belegt keine Netzstörung.
 - Kooperative Gesten (abschaltbar), helle/dunkle Ansicht (fest oder nach dem aktiven Theme), OpenFreeMap-Vektorkarte ohne API-Key, grafischer Editor.
-- Optional Bildschirmhöhe: Im Querformat (Laptop, Tablet) füllt die Karte den Bildschirm unter der Kopfleiste, im Hochformat bleibt sie 8 Rasterzeilen hoch. YAML: `height: screen`.
+- Optional Höhe als Anteil des Bildschirms unter der Kopfleiste, getrennt einstellbar für Querformat (Laptop) und Hochformat (Handy). 100 % füllt den Bildschirm. YAML: `height: screen`, `height_landscape: 100`, `height_portrait: 70` (20–100).
 - Bedarfsgesteuerter Abruf ohne Hintergrund-Polling mit gemeinsamem 5-Minuten-Cache. Die Karte wird automatisch geladen und braucht keine Dashboard-Ressource.
 
 Ist Home Assistant auf Deutsch eingestellt, erscheint die Karte auf Deutsch. Sonst erscheint sie auf Englisch.

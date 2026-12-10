@@ -1631,43 +1631,63 @@ describe("Höhe (height)", () => {
     expect(card._config.height).toBe("grid");
     expect(card.getGridOptions()).toEqual({ columns: 12, rows: 8, min_columns: 3, min_rows: 3 });
     expect(wrap.classList.contains("screen-height")).toBe(false);
+    expect(wrap.style.getPropertyValue("--ortsnetz-h-portrait")).toBe("");
   });
 
-  it("meldet bei Bildschirmhöhe rows auto und setzt die eigene Höhe per CSS", async () => {
-    const { card, wrap } = await cardWith({ height: "screen" });
+  it("meldet bei Bildschirmhöhe rows auto und setzt die Anteile je Ausrichtung", async () => {
+    const { card, wrap } = await cardWith({ height: "screen", height_portrait: 60 });
     expect(card.getGridOptions()).toEqual({ columns: 12, rows: "auto", min_columns: 3 });
     expect(wrap.classList.contains("screen-height")).toBe(true);
+    expect(wrap.style.getPropertyValue("--ortsnetz-h-landscape")).toBe("1");
+    expect(wrap.style.getPropertyValue("--ortsnetz-h-portrait")).toBe("0.6");
     const css = card.shadowRoot.querySelector("style").textContent;
-    expect(css).toContain(".ortsnetz-wrap.screen-height { height:504px; }");
-    expect(css).toMatch(/@media \(orientation: landscape\)[^}]*screen-height \{ height:calc\(100vh/);
+    expect(css).toContain("calc(100svh - var(--header-height, 56px) - 32px)");
+    expect(css).not.toContain("100dvh");
+    expect(css).toMatch(/@media \(orientation: landscape\)[^}]*--ortsnetz-h-landscape/);
+  });
+
+  it("begrenzt die Prozentwerte auf 20 bis 100 und rundet", async () => {
+    const { card } = await cardWith({ height: "screen", height_landscape: 150, height_portrait: 33.4 });
+    expect(card._config.height_landscape).toBe(100);
+    expect(card._config.height_portrait).toBe(33);
+    card.setConfig({ type: "custom:ortsnetz-map-card", height: "screen", height_portrait: 5 });
+    expect(card._config.height_portrait).toBe(20);
   });
 
   it("wechselt im Editor ohne Neuaufbau und ersetzt ungültige Werte", async () => {
     const { card, map, wrap } = await cardWith({});
-    card.setConfig({ type: "custom:ortsnetz-map-card", height: "screen" });
+    card.setConfig({ type: "custom:ortsnetz-map-card", height: "screen", height_landscape: 80 });
     expect(wrap.classList.contains("screen-height")).toBe(true);
+    expect(wrap.style.getPropertyValue("--ortsnetz-h-landscape")).toBe("0.8");
     card.setConfig({ type: "custom:ortsnetz-map-card", height: "riesig" });
     expect(card._config.height).toBe("grid");
     expect(wrap.classList.contains("screen-height")).toBe(false);
+    expect(wrap.style.getPropertyValue("--ortsnetz-h-landscape")).toBe("");
     expect(card._map).toBe(map);
   });
 
-  it("bietet im Editor beide Höhen, passt den Hinweis an und schreibt grid nicht in die YAML", () => {
+  it("zeigt im Editor die Prozentfelder nur bei Bildschirmhöhe und schreibt Standardwerte nicht in die YAML", () => {
     const editor = document.createElement("ortsnetz-map-card-editor");
     editor.setConfig({ type: "custom:ortsnetz-map-card" });
     editor.hass = makeHass();
     const events = [];
     editor.addEventListener("config-changed", (event) => events.push(event.detail.config));
-    const select = () => editor.shadowRoot.querySelector('[data-key="height"]');
-    expect([...select().options].map((o) => [o.value, o.textContent])).toEqual([
-      ["grid", "Nach Layout-Raster"], ["screen", "Bildschirmhöhe im Querformat"],
+    const q = (key) => editor.shadowRoot.querySelector(`[data-key="${key}"]`);
+    expect([...q("height").options].map((o) => [o.value, o.textContent])).toEqual([
+      ["grid", "Nach Layout-Raster"], ["screen", "Anteil der Bildschirmhöhe"],
     ]);
-    select().value = "screen";
-    select().dispatchEvent(new Event("change"));
+    expect(q("height_portrait")).toBeNull();
+    q("height").value = "screen";
+    q("height").dispatchEvent(new Event("change"));
     expect(events.at(-1)).toEqual({ type: "custom:ortsnetz-map-card", height: "screen" });
+    expect(q("height_landscape").value).toBe("100");
     expect(editor.shadowRoot.textContent).toContain("bestimmt dann nur die Breite");
-    select().value = "grid";
-    select().dispatchEvent(new Event("change"));
-    expect(events.at(-1)).toEqual({ type: "custom:ortsnetz-map-card" });
+    q("height_portrait").value = "62";
+    q("height_portrait").dispatchEvent(new Event("change"));
+    expect(events.at(-1)).toEqual({ type: "custom:ortsnetz-map-card", height: "screen", height_portrait: 62 });
+    q("height_portrait").value = "250";
+    q("height_portrait").dispatchEvent(new Event("change"));
+    expect(events.at(-1)).toEqual({ type: "custom:ortsnetz-map-card", height: "screen" });
+    expect(q("height_portrait").value).toBe("100");
   });
 });
