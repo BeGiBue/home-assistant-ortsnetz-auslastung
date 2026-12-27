@@ -9,7 +9,7 @@
     "test:browser": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@webcomponents/scoped-custom-element-registry": "0.0.11",
     "jsdom": "31.3.0",
     "vitest": "5.1.2"
