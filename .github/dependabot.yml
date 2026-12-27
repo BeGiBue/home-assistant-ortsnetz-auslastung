@@ -9,6 +9,10 @@ updates:
     groups:
       test-dependencies:
         patterns: ["*"]
+    # Sonst hebt Dependabot die Grenze in requirements_test.txt wieder an.
+    # Zusammen mit der Grenze entfernen.
+    ignore:
+      - dependency-name: habluetooth
   - package-ecosystem: npm
     directory: /
     schedule:

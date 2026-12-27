@@ -1,5 +1,5 @@
 # Mindestversion laut hacs.json (Home Assistant 2026.6.0).
 # Liegt bewusst außerhalb des Wurzelverzeichnisses, damit Dependabot sie nicht anhebt.
 pytest-homeassistant-custom-component==0.13.336
-# habluetooth 10 passt nicht zu den Home-Assistant-Testwerkzeugen. Entfernen, sobald diese Version 10 unterstützen.
+# habluetooth 10 passt nicht zu diesen Testwerkzeugen. Erst mit einer neueren Mindestversion prüfen und entfernen.
 habluetooth<10
