@@ -1,0 +1,33 @@
+"""Tests for the translation files of Ortsnetz Map."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from custom_components.ortsnetz_map import const
+
+COMPONENT = Path(const.__file__).parent
+
+
+def _keys(data: dict, prefix: str = "") -> set[str]:
+    keys: set[str] = set()
+    for key, value in data.items():
+        if isinstance(value, dict):
+            keys |= _keys(value, f"{prefix}{key}.")
+        else:
+            assert value.strip()
+            keys.add(prefix + key)
+    return keys
+
+
+@pytest.mark.parametrize("language", ["de", "en", "es", "fr", "it", "pt", "uk"])
+def test_translation_is_complete(language: str) -> None:
+    """Every language contains exactly the texts of strings.json."""
+    strings = json.loads((COMPONENT / "strings.json").read_text(encoding="utf-8"))
+    texts = json.loads(
+        (COMPONENT / "translations" / f"{language}.json").read_text(encoding="utf-8")
+    )
+    assert _keys(texts) == _keys(strings)

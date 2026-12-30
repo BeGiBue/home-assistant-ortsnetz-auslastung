@@ -144,14 +144,6 @@ test("Cluster zählen je Status genau ihre Punkte, Farbe nach dem schlechtesten"
   }
 });
 
-test("Ist die Schrift für den Zähler nicht ladbar, bleiben alle Punkte sichtbar", async ({ page }) => {
-  await openCard(page, { size: SIZES.gross, config: { latitude: 52.52, longitude: 13.4, zoom: 12 }, glyphsFail: true });
-  for (const zoom of [11, 9, 7, 5, 8, 12]) {
-    await zoomTo(page, zoom, false);
-    await check(page, `Schrift fehlt, Zoom ${zoom}`);
-  }
-});
-
 test("Daten, die eintreffen, während Kacheln laden, werden trotzdem gezeichnet", async ({ page }) => {
   await openCard(page, { size: SIZES.gross, config: { latitude: 51.0, longitude: 10.0, zoom: 6 }, tileDelay: 1500, holdData: true });
   // Neue Kacheln anfordern, dann die Daten liefern, solange sie noch laden.

@@ -43,8 +43,6 @@ test("Stil nicht erreichbar: Punkte auf neutralem Hintergrund, Erklärung, spät
   expect(shown.clusters).toBeGreaterThan(0);
   await expect(page.locator(".ortsnetz-status")).toContainText("Kartenhintergrund nicht erreichbar");
   await expect(page.locator(".ortsnetz-status")).toContainText("700 Messpunkte");
-  // Ohne Glyphen im Ersatzstil gibt es keinen Zähler-Layer.
-  expect(await page.evaluate(() => Boolean(window.__card._map.getLayer("ortsnetz-cluster-count")))).toBe(false);
 
   // Theme-Wechsel bei weiter fehlendem Netz: dunkler Ersatzstil.
   await page.evaluate(() => { window.__card.hass = { ...window.__card._hass, themes: { darkMode: true } }; });
@@ -58,14 +56,40 @@ test("Stil nicht erreichbar: Punkte auf neutralem Hintergrund, Erklärung, spät
   await page.waitForFunction(() => window.__card._map.getStyle()?.layers?.some((l) => l.paint?.["background-color"] === "#ddd"));
   await waitIdle(page);
   await expectAllShown(page, "echter Stil zurück");
-  // Zahl im Cluster: mit Torten in der Torte, auf der Rückfallebene im Zähler-Layer.
-  const counts = await page.evaluate(() => ({
-    pies: customElements.get("ortsnetz-map-card").clusterPies,
-    layer: Boolean(window.__card._map.getLayer("ortsnetz-cluster-count")),
-    shown: window.__card.shadowRoot.querySelectorAll(".ortsnetz-pie span").length,
-  }));
-  if (counts.pies) expect(counts.shown).toBeGreaterThan(0);
-  else expect(counts.layer).toBe(true);
+  // Zahl im Cluster steht in der Torte.
+  expect(await page.locator(".ortsnetz-pie span").count()).toBeGreaterThan(0);
+  await expect(page.locator(".ortsnetz-status")).not.toContainText("nicht erreichbar");
+});
+
+test("Netz wieder da: echter Stil kommt ohne Themewechsel zurück", async ({ page }) => {
+  await openCard(page, { size: SIZE, config: CONFIG, styleFail: true, waitReady: false });
+  await waitForPoints(page);
+  // Weiter offline: Ersatzstil und Punkte bleiben stehen.
+  await page.evaluate(() => window.__card._retryStyle());
+  expect(await background(page)).toBe(FALLBACK_LIGHT);
+  await expectAllShown(page, "weiter offline");
+
+  page.ortsnetzNet.styleFail = false;
+  await page.evaluate(() => window.__card._retryStyle());
+  await page.waitForFunction(() => window.__card._map.getStyle()?.layers?.some((l) => l.paint?.["background-color"] === "#ddd"));
+  await waitIdle(page);
+  await expectAllShown(page, "echter Stil zurück");
+  await expect(page.locator(".ortsnetz-status")).not.toContainText("nicht erreichbar");
+});
+
+test("Nur die Kachelbeschreibung fehlt: Hintergrund kommt von selbst zurück", async ({ page }) => {
+  await openCard(page, { size: SIZE, config: CONFIG, planetFail: true, waitReady: false });
+  await waitForPoints(page);
+  await expect(page.locator(".ortsnetz-status")).toContainText("Kartenhintergrund nicht erreichbar");
+  await page.evaluate(() => window.__card._retryStyle());
+  await expectAllShown(page, "weiter offline");
+
+  page.ortsnetzNet.planetFail = false;
+  const tile = page.waitForResponse((response) => response.url().includes("/tiles/") && response.ok());
+  await page.evaluate(() => window.__card._retryStyle());
+  await tile;
+  await waitIdle(page);
+  await expectAllShown(page, "Hintergrund zurück");
   await expect(page.locator(".ortsnetz-status")).not.toContainText("nicht erreichbar");
 });
 

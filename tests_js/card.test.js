@@ -1,4 +1,5 @@
 // Tests für die Dashboard-Card (jsdom, ohne echten Browser und ohne Netz).
+import { readFileSync } from "node:fs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const CARD = "../custom_components/ortsnetz_map/www/ortsnetz-map-card.js";
@@ -83,7 +84,6 @@ class FakeMap {
   }
   getStyle() {
     const style = { version: 8, sources: { ...this.sources }, layers: [...this.layers] };
-    if (this.glyphs !== false) style.glyphs = "https://example.org/fonts/{fontstack}/{range}.pbf";
     return style;
   }
   getSource(id) { return this.sources[id]; }
@@ -284,10 +284,9 @@ describe("Status je Messpunkt", () => {
 const POINT = { latitude: 52, longitude: 13, l1_v: 230 };
 
 // Card mit FakeMap, deren Stil schon geladen ist, aber ohne DOM-Aufbau.
-function cardWithMap({ styleLoaded = true, glyphs = true } = {}) {
+function cardWithMap({ styleLoaded = true } = {}) {
   const card = newCard();
   const map = new FakeMap({ zoom: 8 });
-  map.glyphs = glyphs;
   if (styleLoaded) map.fire("style.load");
   card._map = map;
   card._maplibregl = fakeMapLibre;
@@ -308,6 +307,16 @@ describe("Cluster", () => {
     expect(source.clusterProperties.worst).toEqual(["max", ["get", "rank"]]);
   });
 
+  it("zeichnet Cluster-Kreis und Einzelpunkte in dieser Reihenfolge aus einer Quelle", () => {
+    const { card, map } = cardWithMap();
+    card._renderPoints({ points: [POINT] });
+    const [circle, points] = map.layers;
+    expect(map.layers.map((layer) => layer.id)).toEqual(["ortsnetz-clusters", "ortsnetz-points"]);
+    expect(circle.filter).toEqual(["has", "point_count"]);
+    expect(points.filter).toEqual(["!", ["has", "point_count"]]);
+    expect(Object.keys(map.sources)).toEqual(["ortsnetz-points"]);
+  });
+
   it("vergibt Ränge: schlechtester Wert gewinnt, bei gleicher Schwere Unterspannung", () => {
     const { card, map } = cardWithMap();
     card._renderPoints({
@@ -323,39 +332,6 @@ describe("Cluster", () => {
       map.sources["ortsnetz-points"].data.features.map((f) => [f.properties.status, f.properties.rank]),
     );
     expect(ranks).toEqual({ crit_low: 4, crit_high: 3, warn_low: 2, warn_high: 1, normal: 0 });
-  });
-
-  it("zeichnet ohne Torten Cluster-Kreis, Zähler und Einzelpunkte in dieser Reihenfolge", () => {
-    const Card = customElements.get("ortsnetz-map-card");
-    const previous = Card.clusterPies;
-    Card.clusterPies = false;
-    try {
-      const { card, map } = cardWithMap();
-      card._renderPoints({ points: [POINT] });
-      expect(map.layers.map((layer) => layer.id)).toEqual(["ortsnetz-clusters", "ortsnetz-cluster-count", "ortsnetz-points"]);
-      const [circle, count, points] = map.layers;
-      expect(circle.filter).toEqual(["has", "point_count"]);
-      expect(count.layout["text-font"]).toEqual(["Noto Sans Regular"]);
-      expect(count.layout["text-field"]).toEqual(["get", "point_count_abbreviated"]);
-      // Zähler auf eigener, gleich konfigurierter Quelle: Schriftfehler treffen nur ihn.
-      expect(count.source).toBe("ortsnetz-cluster-labels");
-      expect(map.sources["ortsnetz-cluster-labels"]).toMatchObject({ cluster: true, clusterRadius: 45, clusterMaxZoom: 11 });
-      expect(map.sources["ortsnetz-cluster-labels"].data).toBe(map.sources["ortsnetz-points"].data);
-      expect(circle.source).toBe("ortsnetz-points");
-      expect(points.source).toBe("ortsnetz-points");
-      expect(points.filter).toEqual(["!", ["has", "point_count"]]);
-    } finally {
-      Card.clusterPies = previous;
-    }
-  });
-
-  it("lässt den Zähler weg, wenn der Stil keine Glyphen hat", () => {
-    customElements.get("ortsnetz-map-card").clusterPies = false;
-    const { card, map } = cardWithMap({ glyphs: false });
-    customElements.get("ortsnetz-map-card").clusterPies = true;
-    card._renderPoints({ points: [POINT] });
-    expect(map.layers.map((layer) => layer.id)).toEqual(["ortsnetz-clusters", "ortsnetz-points"]);
-    expect(map.sources["ortsnetz-cluster-labels"]).toBeUndefined();
   });
 
   it("färbt Cluster nach dem schlechtesten Status mit geprüften API-Farben", () => {
@@ -389,13 +365,6 @@ describe("Cluster als Tortendiagramme", () => {
   };
   const slices = (element) => [...element.querySelectorAll("[data-status]")]
     .map((el) => [el.dataset.status, Number(el.dataset.count)]);
-
-  it("legt mit Torten keinen Zähler-Layer an (die Torte zeigt die Zahl)", () => {
-    const { card, map } = cardWithMap();
-    card._renderPoints({ points: [POINT] });
-    expect(map.layers.map((layer) => layer.id)).toEqual(["ortsnetz-clusters", "ortsnetz-points"]);
-    expect(map.sources["ortsnetz-cluster-labels"]).toBeUndefined();
-  });
 
   it("zeichnet je Status ein Tortenstück in der Reihenfolge der Legende, mit Zahl", () => {
     const card = newCard();
@@ -493,21 +462,6 @@ describe("Cluster als Tortendiagramme", () => {
     card._updatePies();
     expect(markers[0].removed).toBe(false);
   });
-
-  it("zeichnet ohne Torten (Rückfallebene) keine Marker", () => {
-    const Card = customElements.get("ortsnetz-map-card");
-    Card.clusterPies = false;
-    try {
-      const { card, map } = cardWithMap();
-      card._renderPoints({ points: [POINT] });
-      map.renderedFeatures = [cluster(1, { normal: 3 })];
-      card._updatePies();
-      expect(markers).toHaveLength(0);
-      expect(map.getLayer("ortsnetz-cluster-count")).toBeDefined();
-    } finally {
-      Card.clusterPies = true;
-    }
-  });
 });
 
 describe("Rendern", () => {
@@ -538,8 +492,6 @@ describe("Rendern", () => {
     expect(source.setDataCalls).toBe(calls);
     card._renderPoints({ points: [{ ...POINT, l1_v: 250 }] });
     expect(source.setDataCalls).toBe(calls + 1);
-    // Mit Torten gibt es keine Zähler-Quelle (siehe Rückfallebene).
-    expect(map.sources["ortsnetz-cluster-labels"]).toBeUndefined();
     card._renderPoints({ points: [{ ...POINT, l1_v: 250, stale: true }] });
     expect(source.setDataCalls).toBe(calls + 2);
   });
@@ -948,6 +900,28 @@ describe("Notstrom", () => {
     expect(card._legendElement.querySelector('input[data-status="emergency"]').checked).toBe(false);
   });
 
+  it("zählt bei gewählter Phase die aktuellen Punkte dieser Phase", () => {
+    const card = newCard();
+    card.setConfig({ phase: "L2" });
+    card._legendElement = document.createElement("div");
+    card._legendOpen = true;
+    card._currentData = {
+      points: [{ latitude: 52, longitude: 13, l1_v: 230, l2_v: 260 }],
+      threshold_stats: {
+        normal_measurements: 900, under_voltage_critical_measurements: 0, under_voltage_warning_measurements: 0,
+        over_voltage_warning_measurements: 0, over_voltage_critical_measurements: 5, emergency_power_measurements: 7,
+      },
+    };
+    card._renderLegend();
+    expect(card._legendElement.textContent).toContain("Aktuelle Messpunkte:");
+    const row = card._legendElement.querySelector('input[data-status="crit_high"]').closest(".legend-row");
+    expect(row.querySelector(".legend-count").textContent).toBe("1");
+    expect(card._legendElement.querySelector('input[data-status="normal"]')).toBeNull();
+    card.setConfig({});
+    card._renderLegend();
+    expect(card._legendElement.textContent).toContain("Messungen der letzten 24 Stunden:");
+  });
+
   it("zählt ohne Serverzahlen die aktuellen Punkte und zeigt die Zeile auch ohne Meldungen", () => {
     const card = newCard();
     card._legendElement = document.createElement("div");
@@ -1070,6 +1044,45 @@ describe("Kartenhintergrund nicht erreichbar", () => {
     expect(map.setStyleCalls).toHaveLength(0);
   });
 
+  it("lädt den echten Stil von selbst wieder, sobald er erreichbar ist", async () => {
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ ok: false })
+      .mockResolvedValueOnce({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { card, map } = await mountedCard();
+      map.fire("error", { error: new Error("Failed to fetch") });
+      map.fire("style.load"); // Ersatzstil geladen
+      await vi.advanceTimersByTimeAsync(120000);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(map.setStyleCalls).toHaveLength(1); // kein Stilwechsel auf Verdacht
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(map.setStyleCalls.at(-1).url).toContain("tiles.openfreemap.org/styles/liberty");
+      map.fire("style.load");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(status(card)).not.toContain("nicht erreichbar");
+      await vi.advanceTimersByTimeAsync(300000);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("fragt nach dem Entfernen der Card nicht weiter nach dem Stil", async () => {
+    const fetchMock = vi.fn(() => Promise.reject(new Error("offline")));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { card, map } = await mountedCard();
+      map.fire("error", { error: new Error("Failed to fetch") });
+      card.remove();
+      await vi.advanceTimersByTimeAsync(180000);
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("versucht nach dem Ersatzstil beim nächsten Theme-Wechsel wieder den echten Stil", async () => {
     const { card, map } = await mountedCard();
     map.fire("error", { error: new Error("Failed to fetch") });
@@ -1082,11 +1095,9 @@ describe("Kartenhintergrund nicht erreichbar", () => {
 describe("Theme-Wechsel", () => {
   const own = [
     { id: "ortsnetz-clusters", type: "circle", source: "ortsnetz-points" },
-    { id: "ortsnetz-cluster-count", type: "symbol", source: "ortsnetz-cluster-labels" },
     { id: "ortsnetz-points", type: "circle", source: "ortsnetz-points" },
   ];
   const source = { type: "geojson", cluster: true, data: { type: "FeatureCollection", features: [] } };
-  const labels = { ...source };
 
   async function transform() {
     window.ortsnetzMapLibre = fakeMapLibre;
@@ -1106,22 +1117,11 @@ describe("Theme-Wechsel", () => {
   it("übernimmt Quelle und alle eigenen Layer in Reihenfolge in den neuen Stil", async () => {
     const transformStyle = await transform();
     const next = transformStyle(
-      { sources: { "ortsnetz-points": source, "ortsnetz-cluster-labels": labels }, layers: [{ id: "old-bg" }, ...own] },
-      { glyphs: "https://example.org/{fontstack}/{range}.pbf", sources: { base: {} }, layers: [{ id: "background" }] },
+      { sources: { "ortsnetz-points": source }, layers: [{ id: "old-bg" }, ...own] },
+      { sources: { base: {} }, layers: [{ id: "background" }] },
     );
     expect(next.sources["ortsnetz-points"]).toBe(source);
-    expect(next.sources["ortsnetz-cluster-labels"]).toBe(labels);
     expect(next.sources.base).toEqual({});
-    expect(next.layers.map((item) => item.id)).toEqual(["background", "ortsnetz-clusters", "ortsnetz-cluster-count", "ortsnetz-points"]);
-  });
-
-  it("lässt den Zähler weg, wenn der neue Stil keine Glyphen hat", async () => {
-    const transformStyle = await transform();
-    const next = transformStyle(
-      { sources: { "ortsnetz-points": source, "ortsnetz-cluster-labels": labels }, layers: own },
-      { sources: {}, layers: [{ id: "background" }] },
-    );
-    expect(Object.keys(next.sources)).toEqual(["ortsnetz-points"]);
     expect(next.layers.map((item) => item.id)).toEqual(["background", "ortsnetz-clusters", "ortsnetz-points"]);
   });
 
@@ -1301,6 +1301,24 @@ describe("Abruf nach Fehlern", () => {
     await loading;
     expect(status(card)).toBe("Aktualisierung fehlgeschlagen, zeige Stand 09:40");
     expect(card._currentData.points).toHaveLength(1);
+  });
+
+  it("zeigt bei einem Ausfall der API das Alter der Daten statt der aktuellen Uhrzeit", async () => {
+    vi.setSystemTime(new Date("2026-10-12T15:40:00"));
+    const point = { latitude: 52, longitude: 13, l1_v: 230, stale: false, observed_at: new Date("2026-10-12T09:38:00").toISOString() };
+    answers = [
+      { points: [point], data_age: 120, fetch_failed: false },
+      { points: [point], data_age: 6 * 3600, fetch_failed: true },
+      { points: [point], data_age: 24 * 3600, fetch_failed: true },
+    ];
+    const { card } = await mounted();
+    expect(status(card)).toBe("1 Messpunkte · 15:38");
+    expect(card._allFeatures[0].properties.stale).toBe(false);
+    await card._loadMeasurements();
+    expect(status(card)).toBe("Aktualisierung fehlgeschlagen, zeige Stand 09:40");
+    expect(card._allFeatures[0].properties.stale).toBe(true);
+    await card._loadMeasurements();
+    expect(status(card)).toMatch(/zeige Stand 11\.10\.26, 15:40$/);
   });
 
   it("setzt die Wiederholung nach Erfolg zurück", async () => {
@@ -1536,14 +1554,32 @@ describe("Quellenangabe", () => {
 });
 
 describe("Sprache", () => {
-  it("zeigt Englisch, wenn Home Assistant nicht auf Deutsch steht", () => {
+  it("folgt der Sprache von Home Assistant, sonst Englisch", () => {
     const card = newCard();
     card._hass = makeHass({ language: "en" });
     expect(card._popupHtml({ l1_v: 230, sample_count: 3 })).toContain("Readings: <span");
-    card._hass = makeHass({ language: "fr" });
+    card._hass = makeHass({ language: "nl" });
     expect(card._popupHtml({ l1_v: 230 })).toContain("Ortsnetz measuring point");
+    card._hass = makeHass({ language: "pt-BR" });
+    expect(card._popupHtml({ l1_v: 230 })).toContain("Ponto de medição");
+    card._hass = makeHass({ language: "uk" });
+    expect(card._popupHtml({ l1_v: 230 })).toContain("Точка вимірювання");
     card._hass = makeHass({ language: "de-AT" });
     expect(card._popupHtml({ l1_v: 230 })).toContain("Ortsnetz-Messpunkt");
+  });
+
+  it("hat in jeder Sprache dieselben Texte und Platzhalter", () => {
+    const code = readFileSync(new URL(CARD, import.meta.url), "utf8");
+    const I18N = JSON.parse(code.match(/const I18N = (\{[\s\S]*?\n\});/)[1]);
+    expect(Object.keys(I18N).sort()).toEqual(["de", "en", "es", "fr", "it", "pt", "uk"]);
+    const placeholders = (text) => (text.match(/\{\w+\}/g) || []).sort();
+    for (const [lang, texts] of Object.entries(I18N)) {
+      expect(Object.keys(texts), lang).toEqual(Object.keys(I18N.en));
+      for (const [key, text] of Object.entries(texts)) {
+        expect(text.trim(), `${lang}.${key}`).not.toBe("");
+        expect(placeholders(text), `${lang}.${key}`).toEqual(placeholders(I18N.en[key]));
+      }
+    }
   });
 });
 

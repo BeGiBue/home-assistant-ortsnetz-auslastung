@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import timedelta
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
@@ -77,34 +78,42 @@ async def test_fresh_cache_is_served(
     coordinator = await _setup(hass, config_entry)
 
     await coordinator.async_get_data()
-    freezer.tick(timedelta(seconds=299))
+    freezer.tick(timedelta(seconds=290))
     await coordinator.async_get_data()
     assert aioclient_mock.call_count == 1
 
-    freezer.tick(timedelta(seconds=2))
+    freezer.tick(timedelta(seconds=9))
     await coordinator.async_get_data()
     assert aioclient_mock.call_count == 2
 
 
-async def test_forced_refresh_minimum_age(
+@pytest.mark.parametrize(
+    ("method", "url"),
+    [("async_get_data", API_URL), ("async_get_threshold_stats", STATS_URL)],
+)
+async def test_card_interval_fetches_every_time(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
-    aioclient_mock: AiohttpClientMocker,
     freezer: FrozenDateTimeFactory,
-    api_payload: dict,
+    method: str,
+    url: str,
 ) -> None:
-    """A forced refresh only fetches once the cache is at least 60 s old."""
-    aioclient_mock.get(API_URL, json=api_payload)
+    """A card asking every 300 s gets new data each time, even if fetching takes 10 s."""
     coordinator = await _setup(hass, config_entry)
+    fetch = getattr(coordinator, method)
+    calls: list[str] = []
 
-    await coordinator.async_get_data()
-    freezer.tick(timedelta(seconds=59))
-    await coordinator.async_get_data(force=True)
-    assert aioclient_mock.call_count == 1
+    async def slow_fetch(requested: str) -> dict:
+        calls.append(requested)
+        freezer.tick(timedelta(seconds=10))
+        return {"points": []}
 
-    freezer.tick(timedelta(seconds=2))
-    await coordinator.async_get_data(force=True)
-    assert aioclient_mock.call_count == 2
+    with patch.object(coordinator, "_fetch_json", slow_fetch):
+        for _ in range(4):
+            await fetch()
+            freezer.tick(timedelta(seconds=290))
+
+    assert calls == [url] * 4
 
 
 async def test_error_serves_stale_data_and_cools_down(
@@ -225,7 +234,7 @@ async def test_ws_no_data(
     assert msg["error"]["code"] == "no_data"
 
 
-async def test_ws_success_and_refresh(
+async def test_ws_success(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
     aioclient_mock: AiohttpClientMocker,
@@ -233,7 +242,7 @@ async def test_ws_success_and_refresh(
     freezer: FrozenDateTimeFactory,
     api_payload: dict,
 ) -> None:
-    """The WebSocket command returns data and honours the refresh flag."""
+    """The WebSocket command returns data."""
     aioclient_mock.get(API_URL, json=api_payload)
     aioclient_mock.get(STATS_URL, status=500)
     await _setup(hass, config_entry)
@@ -242,16 +251,31 @@ async def test_ws_success_and_refresh(
     await client.send_json_auto_id({"type": "ortsnetz_map/get_points"})
     msg = await client.receive_json()
     assert msg["success"]
-    assert msg["result"] == api_payload
+    assert msg["result"] == {**api_payload, "data_age": 0, "fetch_failed": False}
     assert _calls(aioclient_mock, API_URL) == 1
 
-    await client.send_json_auto_id({"type": "ortsnetz_map/get_points", "refresh": True})
-    msg = await client.receive_json()
-    assert msg["success"]
-    assert _calls(aioclient_mock, API_URL) == 1
 
-    freezer.tick(timedelta(seconds=61))
-    await client.send_json_auto_id({"type": "ortsnetz_map/get_points", "refresh": True})
+async def test_ws_reports_outage(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+    hass_ws_client: WebSocketGenerator,
+    freezer: FrozenDateTimeFactory,
+    api_payload: dict,
+) -> None:
+    """During an outage, old points are marked with their age and the failure."""
+    aioclient_mock.get(API_URL, json=api_payload)
+    aioclient_mock.get(STATS_URL, status=500)
+    coordinator = await _setup(hass, config_entry)
+    await coordinator.async_get_data()
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(API_URL, status=500)
+    aioclient_mock.get(STATS_URL, status=500)
+    freezer.tick(timedelta(minutes=20))
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "ortsnetz_map/get_points"})
     msg = await client.receive_json()
+
     assert msg["success"]
-    assert _calls(aioclient_mock, API_URL) == 2
+    assert msg["result"] == {**api_payload, "data_age": 1200, "fetch_failed": True}

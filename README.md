@@ -8,7 +8,7 @@
 
 ## English
 
-Home Assistant integration with a dashboard card for the public measuring points of [ortsnetz-auslastung.de](https://www.ortsnetz-auslastung.de/) (local low-voltage grid in Germany). The integration loads the data on the server, caches it on demand and ships the matching card. The browser never calls the external API. All data runs through Home Assistant.
+Home Assistant integration with a dashboard card for the public measuring points of [ortsnetz-auslastung.de](https://www.ortsnetz-auslastung.de/) (local low-voltage grid in Germany). The integration loads the data on the server, caches it on demand and ships the matching card. The measuring data runs through Home Assistant; the browser never calls ortsnetz-auslastung.de. Only the map background comes straight from `tiles.openfreemap.org` to the browser, so OpenFreeMap sees the device's IP address and the map section shown.
 
 <img src="https://raw.githubusercontent.com/BeGiBue/home-assistant-ortsnetz-auslastung/main/docs/assets/ortsnetz-normal-800-light.png" width="800" alt="Ortsnetz Map: Germany overview with measuring points, clusters and open legend, 800 px, light theme">
 
@@ -16,20 +16,21 @@ Home Assistant integration with a dashboard card for the public measuring points
 
 - Nearby sites are clustered up to zoom 11. From zoom 12 all single points appear. Each cluster is a pie chart of the status shares. Tap or press Enter to zoom in.
 - Marker color by the worst value of all measured phases. Marker size by expected PV yield (kWh/kWp/day).
-- Collapsible legend with the readings of the last 24 hours per status. Checkboxes hide single statuses.
+- Collapsible legend with the readings of the last 24 hours per status. If you select a single phase, it counts the current measuring points of that phase. Checkboxes hide single statuses.
 - Popup with L1/L2/L3, grid frequency, PV forecast and two 24-hour charts (voltage and frequency). Outdated readings are shown transparent.
 - Sites reporting emergency power get their own marker (crossed-out plug), never inside a cluster. The report comes from the site's client and does not prove a grid outage.
 - Cooperative gestures (can be turned off), light/dark appearance (fixed or following the active theme), OpenFreeMap vector map without API key, visual editor.
 - Optional height as a share of the screen below the top bar, set separately for landscape (laptop) and portrait (phone); 100 % fills the screen. YAML: `height: screen`, `height_landscape: 100`, `height_portrait: 70` (20–100).
 - On-demand fetching without background polling and a shared 5-minute cache. The card loads automatically without a dashboard resource.
 
-The card uses German when Home Assistant is set to German and English otherwise.
+The integration and the card follow the language of Home Assistant: English, French, German, Italian, Portuguese, Spanish or Ukrainian. Any other language shows English.
 
 ### Requirements
 
 - Home Assistant 2026.6.0 or newer.
 - A current browser with WebGL 2 and JavaScript module workers. This also applies to kiosk devices and the Companion app WebView.
 - Internet access from the Home Assistant server to `www.ortsnetz-auslastung.de`.
+- Internet access from the browser to `tiles.openfreemap.org` for the map background. Without it, the points appear on a grey background.
 
 ### Installation
 
@@ -50,7 +51,7 @@ Independent community project. It is not part of ortsnetz-auslastung.de, OpenFre
 
 [English](https://github.com/BeGiBue/home-assistant-ortsnetz-auslastung#english) | **Deutsch**
 
-Home-Assistant-Integration mit Dashboard-Karte für die öffentlichen Messpunkte von [ortsnetz-auslastung.de](https://www.ortsnetz-auslastung.de/). Die Integration lädt die Daten serverseitig, speichert sie bedarfsgesteuert zwischen und liefert die passende Karte mit. Der Browser ruft die externe API nicht direkt auf. Alle Daten laufen über Home Assistant.
+Home-Assistant-Integration mit Dashboard-Karte für die öffentlichen Messpunkte von [ortsnetz-auslastung.de](https://www.ortsnetz-auslastung.de/). Die Integration lädt die Daten serverseitig, speichert sie bedarfsgesteuert zwischen und liefert die passende Karte mit. Die Messdaten laufen über Home Assistant, der Browser fragt ortsnetz-auslastung.de nie direkt. Nur den Kartenhintergrund lädt er direkt von `tiles.openfreemap.org`. OpenFreeMap sieht dadurch die IP-Adresse des Geräts und den angezeigten Kartenausschnitt.
 
 <img src="https://raw.githubusercontent.com/BeGiBue/home-assistant-ortsnetz-auslastung/main/docs/assets/ortsnetz-normal-800-light.png" width="800" alt="Ortsnetz Map: Deutschland-Übersicht mit Messpunkten, Clustern und geöffneter Legende, 800 px, helles Theme">
 
@@ -58,20 +59,21 @@ Home-Assistant-Integration mit Dashboard-Karte für die öffentlichen Messpunkte
 
 - Bis Zoom 11 werden Standorte in der Nähe zu Clustern zusammengefasst. Ab Zoom 12 erscheinen alle Einzelpunkte. Jeder Cluster ist ein Tortendiagramm der Status-Anteile. Antippen oder Enter zoomt hinein.
 - Die Markerfarbe richtet sich nach dem schlechtesten Wert aller gemessenen Phasen. Die Markergröße richtet sich nach dem erwarteten PV-Ertrag (kWh/kWp/Tag).
-- Einklappbare Legende mit den Messungen der letzten 24 Stunden je Status. Häkchen blenden einzelne Status aus.
+- Einklappbare Legende mit den Messungen der letzten 24 Stunden je Status. Ist eine einzelne Phase gewählt, zählt sie die aktuellen Messpunkte dieser Phase. Häkchen blenden einzelne Status aus.
 - Popup mit L1/L2/L3, Netzfrequenz, PV-Forecast und zwei 24-Stunden-Verläufen (Spannung und Frequenz). Veraltete Messungen erscheinen transparent.
 - Standorte mit gemeldetem Notstrom bekommen einen eigenen Marker (durchgestrichener Stecker), nie im Cluster. Die Meldung kommt vom Client des Standorts und belegt keine Netzstörung.
 - Kooperative Gesten (abschaltbar), helle/dunkle Ansicht (fest oder nach dem aktiven Theme), OpenFreeMap-Vektorkarte ohne API-Key, grafischer Editor.
 - Optional Höhe als Anteil des Bildschirms unter der Kopfleiste, getrennt einstellbar für Querformat (Laptop) und Hochformat (Handy). 100 % füllt den Bildschirm. YAML: `height: screen`, `height_landscape: 100`, `height_portrait: 70` (20–100).
 - Bedarfsgesteuerter Abruf ohne Hintergrund-Polling mit gemeinsamem 5-Minuten-Cache. Die Karte wird automatisch geladen und braucht keine Dashboard-Ressource.
 
-Ist Home Assistant auf Deutsch eingestellt, erscheint die Karte auf Deutsch. Sonst erscheint sie auf Englisch.
+Integration und Karte richten sich nach der Sprache von Home Assistant: Deutsch, Englisch, Französisch, Italienisch, Portugiesisch, Spanisch oder Ukrainisch. Bei jeder anderen Sprache erscheinen sie auf Englisch.
 
 ### Voraussetzungen
 
 - Home Assistant 2026.6.0 oder neuer.
 - Aktueller Browser mit WebGL 2 und JavaScript-Modul-Workern. Das gilt auch für Kiosk-Geräte und die WebView der Companion-App.
 - Internetzugriff des Home-Assistant-Servers auf `www.ortsnetz-auslastung.de`.
+- Internetzugriff des Browsers auf `tiles.openfreemap.org` für den Kartenhintergrund. Ohne ihn erscheinen die Punkte auf grauem Hintergrund.
 
 ### Installation
 

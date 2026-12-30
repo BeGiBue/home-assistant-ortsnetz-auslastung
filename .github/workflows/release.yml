@@ -29,6 +29,7 @@ concurrency:
 jobs:
   tests:
     name: Tests
+    if: github.repository == 'BeGiBue/home-assistant-ortsnetz-auslastung'
     uses: ./.github/workflows/tests.yml
     permissions:
       contents: read
@@ -36,6 +37,7 @@ jobs:
   release:
     name: Prüfen, taggen, veröffentlichen
     needs: tests
+    if: github.repository == 'BeGiBue/home-assistant-ortsnetz-auslastung'
     runs-on: ubuntu-latest
     env:
       MANIFEST: custom_components/ortsnetz_map/manifest.json

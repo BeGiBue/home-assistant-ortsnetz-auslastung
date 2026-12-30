@@ -63,11 +63,11 @@ async def test_stats_are_cached(
     coordinator = await _setup(hass, config_entry)
 
     assert await coordinator.async_get_threshold_stats() == STATS_PAYLOAD
-    freezer.tick(timedelta(seconds=299))
+    freezer.tick(timedelta(seconds=290))
     await coordinator.async_get_threshold_stats()
     assert _calls(aioclient_mock, STATS_URL) == 1
 
-    freezer.tick(timedelta(seconds=2))
+    freezer.tick(timedelta(seconds=9))
     await coordinator.async_get_threshold_stats()
     assert _calls(aioclient_mock, STATS_URL) == 2
 
@@ -93,7 +93,7 @@ async def test_stats_error_keeps_old_data_and_cools_down(
     await coordinator.async_get_threshold_stats()
     assert _calls(aioclient_mock, STATS_URL) == 1
 
-    freezer.tick(timedelta(seconds=2))
+    freezer.tick(timedelta(seconds=9))
     await coordinator.async_get_threshold_stats()
     assert _calls(aioclient_mock, STATS_URL) == 2
 
@@ -147,4 +147,4 @@ async def test_ws_without_stats_keeps_format(
     msg = await client.receive_json()
 
     assert msg["success"]
-    assert msg["result"] == api_payload
+    assert msg["result"] == {**api_payload, "data_age": 0, "fetch_failed": False}
