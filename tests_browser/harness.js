@@ -10,12 +10,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WWW = path.join(ROOT, "custom_components/ortsnetz_map/www");
 export const ORIGIN = "http://ortsnetz.test";
 
-// Minimalstil ohne Kacheln. Mit glyphs für den hellen, ohne für den dunklen Stil,
-// damit beide Pfade (Zähler als Symbol-Layer / ohne Zähler) im Test vorkommen.
-// Die Glyphen-Antwort ist leer, aber gültig (mit glyphsFail: 404).
+// Minimalstil ohne Kacheln.
 const MINIMAL_STYLE = { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#ddd" } }] };
 const STYLES = {
-  liberty: { ...MINIMAL_STYLE, glyphs: `${ORIGIN}/fonts/{fontstack}/{range}.pbf` },
+  liberty: MINIMAL_STYLE,
   dark: { ...MINIMAL_STYLE, layers: [{ id: "bg", type: "background", paint: { "background-color": "#333" } }] },
 };
 
@@ -28,7 +26,7 @@ const ATTRIBUTION = '<a href="https://openfreemap.org" target="_blank">OpenFreeM
   '<a href="https://www.openmaptiles.org/" target="_blank">&copy; OpenMapTiles</a> ' +
   'Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
 
-function styleFor(name, tileDelay) {
+function styleFor(name, tileDelay, withTileJson) {
   const style = structuredClone(STYLES[name] ?? STYLES.liberty);
   // MapLibre zeigt Quellenangaben nur für Quellen, die ein Layer benutzt.
   style.sources.basemap = { type: "geojson", data: { type: "FeatureCollection", features: [] }, attribution: ATTRIBUTION };
@@ -37,6 +35,11 @@ function styleFor(name, tileDelay) {
     // Simuliert eine Basiskarte, deren Kacheln (wie im Netz) erst nach einer Weile kommen.
     style.sources.raster = { type: "raster", tiles: [`${ORIGIN}/tiles/{z}/{x}/{y}.png`], tileSize: 256 };
     style.layers.push({ id: "raster", type: "raster", source: "raster", paint: { "raster-opacity": 0.1 } });
+  }
+  if (withTileJson) {
+    // Wie OpenFreeMap: Die Quelle holt ihre Kacheladressen aus einer eigenen Datei.
+    style.sources.planet = { type: "raster", url: "https://tiles.openfreemap.org/planet", tileSize: 256 };
+    style.layers.push({ id: "planet", type: "raster", source: "planet", paint: { "raster-opacity": 0.1 } });
   }
   return style;
 }
@@ -171,11 +174,12 @@ async function fulfillFile(route, file, contentType) {
 //   tilesFail: Rasterkacheln scheitern (erzwingt eine Rasterquelle im Stil):
 //              "404" (MapLibre wertet das als "keine Kachel", kein Fehler) oder
 //              "refused" (Verbindung abgewiesen wie bei Pi-hole/offline)
-export async function installRoutes(page, { tileDelay = 0, glyphsFail = false, styleFail = false, tilesFail = false } = {}) {
-  const net = { tileDelay, glyphsFail, styleFail, tilesFail };
+//   planetFail: true/false ergänzt eine Quelle mit eigener Kachelbeschreibung; true weist sie ab
+export async function installRoutes(page, { tileDelay = 0, styleFail = false, tilesFail = false, planetFail } = {}) {
+  const net = { tileDelay, styleFail, tilesFail, planetFail };
   page.ortsnetzNet = net;
   await page.route("**/*", async (route) => {
-    const { tileDelay, glyphsFail, styleFail, tilesFail } = net;
+    const { tileDelay, styleFail, tilesFail, planetFail } = net;
     const url = new URL(route.request().url());
     // WebKit leitet auch blob:-URLs (MapLibre-Worker) durch page.route; nicht abbrechen.
     if (url.protocol === "blob:" || url.protocol === "data:") return route.continue();
@@ -187,11 +191,6 @@ export async function installRoutes(page, { tileDelay = 0, glyphsFail = false, s
         const type = name.endsWith(".css") ? "text/css" : "text/javascript";
         return fulfillFile(route, path.join(WWW, "maplibre", name), type);
       }
-      if (url.pathname.startsWith("/fonts/")) {
-        return glyphsFail
-          ? route.fulfill({ status: 404, body: "" })
-          : route.fulfill({ status: 200, contentType: "application/x-protobuf", body: Buffer.alloc(0) });
-      }
       if (url.pathname.startsWith("/tiles/")) {
         if (tilesFail === "refused") return route.abort("connectionrefused");
         if (tilesFail) return route.fulfill({ status: 404, body: "" });
@@ -202,8 +201,12 @@ export async function installRoutes(page, { tileDelay = 0, glyphsFail = false, s
     }
     if (url.hostname === "tiles.openfreemap.org" && url.pathname.startsWith("/styles/")) {
       if (styleFail) return route.abort("connectionrefused");
-      const style = styleFor(url.pathname.split("/").pop(), tileDelay || tilesFail);
+      const style = styleFor(url.pathname.split("/").pop(), tileDelay || tilesFail, planetFail !== undefined);
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(style) });
+    }
+    if (url.hostname === "tiles.openfreemap.org" && url.pathname === "/planet" && !planetFail) {
+      const planet = { tilejson: "3.0.0", tiles: [`${ORIGIN}/tiles/{z}/{x}/{y}.png`] };
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(planet) });
     }
     return route.abort();
   });
@@ -212,9 +215,9 @@ export async function installRoutes(page, { tileDelay = 0, glyphsFail = false, s
 // Lädt die Testseite und wartet, bis die Karte Punkte zeigt.
 // Mit holdData wartet die hass-Attrappe auf window.__releaseData(), bevor sie die Punkte liefert.
 // Mit waitReady: false kehrt openCard direkt nach dem Aufbau zurück (Ausfalltests).
-export async function openCard(page, { config = {}, points = makePoints(), size = { width: 900, height: 650 }, tileDelay = 0, holdData = false, holdHistory = false, glyphsFail = false, styleFail = false, tilesFail = false, waitReady = true } = {}) {
+export async function openCard(page, { config = {}, points = makePoints(), size = { width: 900, height: 650 }, tileDelay = 0, holdData = false, holdHistory = false, styleFail = false, tilesFail = false, planetFail, waitReady = true } = {}) {
   await page.setViewportSize({ width: size.width + 40, height: size.height + 40 });
-  await installRoutes(page, { tileDelay, glyphsFail, styleFail, tilesFail });
+  await installRoutes(page, { tileDelay, styleFail, tilesFail, planetFail });
   await page.goto(`${ORIGIN}/harness.html`);
   await page.evaluate(({ config, points, size, holdData, holdHistory }) => window.__setupCard(config, points, size, { holdData, holdHistory }), { config, points, size, holdData, holdHistory });
   if (!waitReady) return points;
@@ -229,7 +232,7 @@ export async function openCard(page, { config = {}, points = makePoints(), size 
 
 // Wartet, bis die Karte nach einer Aktion zur Ruhe gekommen ist: keine Bewegung,
 // Stil und Kacheln geladen, und ein weiterer Frame danach gezeichnet. Bewusst nicht
-// nur auf "idle": Kacheln, die mit Fehler enden (z. B. Schrift nicht ladbar), lösen
+// nur auf "idle": Kacheln, die mit Fehler enden, lösen
 // keinen neuen Frame aus, und dann kommt idle erst beim nächsten Neuzeichnen.
 export async function waitIdle(page) {
   await page.evaluate(() => new Promise((resolve, reject) => {

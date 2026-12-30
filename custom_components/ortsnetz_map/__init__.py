@@ -22,13 +22,13 @@ from homeassistant.loader import async_get_integration
 from .const import (
     API_URL,
     CACHE_MAX_AGE_SECONDS,
+    CACHE_TOLERANCE_SECONDS,
     CARD_URL_PATH,
     CONF_CACHE_MAX_AGE,
     CONF_RETRY_AFTER_ERROR,
     DATA_CARD_REGISTERED,
     DATA_STATIC_PATHS_REGISTERED,
     DOMAIN,
-    FORCED_REFRESH_MIN_AGE_SECONDS,
     HISTORY_CACHE_MAX_ENTRIES,
     HISTORY_ID_PATTERN,
     HISTORY_URL_TEMPLATE,
@@ -64,6 +64,8 @@ class OrtsnetzDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             update_interval=None,
         )
         self._cache_max_age: int = entry.options.get(CONF_CACHE_MAX_AGE, CACHE_MAX_AGE_SECONDS)
+        # Ab diesem Alter wird neu abgerufen.
+        self._refresh_after = self._cache_max_age - CACHE_TOLERANCE_SECONDS
         self._retry_after_error: int = entry.options.get(
             CONF_RETRY_AFTER_ERROR, RETRY_AFTER_ERROR_SECONDS
         )
@@ -84,6 +86,11 @@ class OrtsnetzDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # public_ids der zuletzt geladenen Punktliste (nur diese sind abfragbar).
         self._known_ids: frozenset[str] = frozenset()
         self._known_ids_source: Any = None
+
+    @property
+    def data_age(self) -> int:
+        """Return the age of the cached map points in seconds."""
+        return 0 if self._last_success is None else round(monotonic() - self._last_success)
 
     async def _fetch_json(self, url: str) -> Any:
         """Fetch a JSON document from the external API."""
@@ -106,7 +113,7 @@ class OrtsnetzDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise UpdateFailed("Unexpected response from Ortsnetz map API")
         return data
 
-    async def async_get_data(self, force: bool = False) -> dict[str, Any] | None:
+    async def async_get_data(self) -> dict[str, Any] | None:
         """Return cached data and refresh it first if needed.
 
         - Frischer Cache: keine Anfrage an die externe API.
@@ -116,11 +123,10 @@ class OrtsnetzDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         async with self._lock:
             now = monotonic()
-            max_age = FORCED_REFRESH_MIN_AGE_SECONDS if force else self._cache_max_age
             cache_fresh = (
                 self.data is not None
                 and self._last_success is not None
-                and now - self._last_success < max_age
+                and now - self._last_success < self._refresh_after
             )
             in_error_cooldown = (
                 not self.last_update_success
@@ -128,13 +134,14 @@ class OrtsnetzDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 and now - self._last_attempt < self._retry_after_error
             )
             if not cache_fresh and not in_error_cooldown:
-                self._last_attempt = monotonic()
+                self._last_attempt = now
                 await self.async_refresh()
                 if self.last_update_success:
-                    self._last_success = monotonic()
+                    # Beginn des Abrufs: Seine Dauer verschiebt den Takt sonst.
+                    self._last_success = now
             return self.data
 
-    async def async_get_threshold_stats(self, force: bool = False) -> dict[str, Any] | None:
+    async def async_get_threshold_stats(self) -> dict[str, Any] | None:
         """Return the 24-hour status counters, cached like the map points.
 
         Der Abruf ist optional: Schlägt er fehl, werden vorhandene (ältere)
@@ -143,11 +150,10 @@ class OrtsnetzDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         async with self._stats_lock:
             now = monotonic()
-            max_age = FORCED_REFRESH_MIN_AGE_SECONDS if force else self._cache_max_age
             cache_fresh = (
                 self._stats is not None
                 and self._stats_success is not None
-                and now - self._stats_success < max_age
+                and now - self._stats_success < self._refresh_after
             )
             in_error_cooldown = (
                 self._stats_failed
@@ -155,7 +161,7 @@ class OrtsnetzDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 and now - self._stats_attempt < self._retry_after_error
             )
             if not cache_fresh and not in_error_cooldown:
-                self._stats_attempt = monotonic()
+                self._stats_attempt = now
                 try:
                     data = await self._fetch_json(STATS_URL)
                     if not isinstance(data, dict):
@@ -165,7 +171,7 @@ class OrtsnetzDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     _LOGGER.debug("Could not fetch Ortsnetz threshold stats: %s", err)
                 else:
                     self._stats = data
-                    self._stats_success = monotonic()
+                    self._stats_success = now
                     self._stats_failed = False
             return self._stats
 
@@ -339,7 +345,6 @@ async def async_remove_entry(hass: HomeAssistant, entry: OrtsnetzMapConfigEntry)
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "ortsnetz_map/get_points",
-        vol.Optional("refresh", default=False): bool,
     }
 )
 @websocket_api.async_response
@@ -355,17 +360,25 @@ async def ws_get_points(
         return
 
     data, stats = await asyncio.gather(
-        coordinator.async_get_data(force=msg["refresh"]),
-        coordinator.async_get_threshold_stats(force=msg["refresh"]),
+        coordinator.async_get_data(),
+        coordinator.async_get_threshold_stats(),
     )
 
     if data is None:
         connection.send_error(msg["id"], "no_data", "No Ortsnetz data available")
         return
 
-    # Zusatzfeld "threshold_stats" nur, wenn die Zähler verfügbar sind; das
-    # übrige Antwortformat bleibt unverändert.
-    connection.send_result(msg["id"], {**data, "threshold_stats": stats} if stats else data)
+    # Alter der Punkte und Ausfall der API mitgeben: Die Card zeigt sonst alte Werte wie
+    # neue. Alter statt Uhrzeit, damit abweichende Uhren von Server und Gerät nicht stören.
+    result = {
+        **data,
+        "data_age": coordinator.data_age,
+        "fetch_failed": not coordinator.last_update_success,
+    }
+    # Zusatzfeld "threshold_stats" nur, wenn die Zähler verfügbar sind.
+    if stats:
+        result["threshold_stats"] = stats
+    connection.send_result(msg["id"], result)
 
 
 @websocket_api.websocket_command(

@@ -23,8 +23,10 @@ HISTORY_CACHE_MAX_ENTRIES = 50
 # angefragt, egal wie viele Cards/Clients gleichzeitig offen sind.
 CACHE_MAX_AGE_SECONDS = 300
 
-# Untergrenze für ein explizit angefordertes Refresh ("refresh": true).
-FORCED_REFRESH_MIN_AGE_SECONDS = 60
+# So viel früher gilt der Cache als abgelaufen. Die Card fragt standardmäßig im selben
+# Abstand (300 s); ohne Spielraum käme jede zweite Anfrage knapp zu früh und neue Werte
+# erschienen nur alle 10 Minuten.
+CACHE_TOLERANCE_SECONDS = 5
 
 # Nach einem fehlgeschlagenen Abruf wird frühestens nach dieser Zeit erneut
 # versucht, damit ein Ausfall der API nicht bei jeder Anfrage durchschlägt.

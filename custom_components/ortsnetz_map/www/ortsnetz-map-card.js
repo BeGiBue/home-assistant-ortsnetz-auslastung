@@ -1,4 +1,4 @@
-// Ortsnetz Map Card v3.4.0
+// Ortsnetz Map Card v3.5.0
 // MapLibre GL wird von der Integration selbst ausgeliefert (kein externes CDN).
 const MAPLIBRE_VERSION = "6.4.1";
 const MAPLIBRE_BASE = "/ortsnetz_map/maplibre";
@@ -7,9 +7,11 @@ const MAPLIBRE_CSS = `${MAPLIBRE_BASE}/maplibre-gl.css?v=${MAPLIBRE_VERSION}`;
 const OPENFREEMAP_LIGHT_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 const OPENFREEMAP_DARK_STYLE = "https://tiles.openfreemap.org/styles/dark";
 // Lädt der Stil nicht (Pi-hole, offline, App ohne Internet), zeigt die Karte die
-// Punkte auf einem neutralen Hintergrund. Ohne glyphs entfällt der Zähler-Layer.
+// Punkte auf einem neutralen Hintergrund.
 const STYLE_TIMEOUT_MS = 10000;
-// Language: German when Home Assistant uses German, otherwise English.
+// Fehlt der Stil oder die Beschreibung seiner Kacheln, so oft prüfen, ob sie wieder erreichbar sind.
+const STYLE_RETRY_MS = 60000;
+// Sprache von Home Assistant; fehlt sie hier, erscheint Englisch.
 const I18N = {
   "en": {
     "basemap": "Map background unreachable (tiles.openfreemap.org)",
@@ -26,9 +28,12 @@ const I18N = {
     "backend": "Backend unreachable – check the integration",
     "loading": "Loading readings …",
     "error": "Error",
+    "maplibre": "MapLibre could not be loaded",
+    "debug": "Zoom {zoom} · {set} points set · {clusters} clusters ({clusterPoints} points) · {singles} single visible",
     "point_title": "Ortsnetz measuring point",
     "not_measured": "not measured",
     "frequency": "Frequency",
+    "pv_forecast": "PV forecast",
     "pv_unit": "kWh/kWp/day",
     "readings": "Readings",
     "stale": "⚠️ Reading may be outdated",
@@ -74,7 +79,7 @@ const I18N = {
     "e_use_ha": "Use Home Assistant location",
     "e_lat": "Latitude",
     "e_lon": "Longitude",
-    "e_ha_hint": "When enabled, the map follows the Home Assistant location set under Settings → System → General.",
+    "e_ha_hint": "When enabled, the map follows the Home Assistant location set in Home Assistant under Settings → System.",
     "description": "Shows measuring points from ortsnetz-auslastung.de around the Home Assistant location.",
     "g_emergency": "Emergency power",
     "emergency_legend": "active (client report)",
@@ -99,9 +104,12 @@ const I18N = {
     "backend": "Backend nicht erreichbar – Integration prüfen",
     "loading": "Lade Messwerte …",
     "error": "Fehler",
+    "maplibre": "MapLibre konnte nicht geladen werden",
+    "debug": "Zoom {zoom} · {set} Punkte gesetzt · {clusters} Cluster ({clusterPoints} Punkte) · {singles} Einzel sichtbar",
     "point_title": "Ortsnetz-Messpunkt",
     "not_measured": "nicht gemessen",
     "frequency": "Frequenz",
+    "pv_forecast": "PV-Forecast",
     "pv_unit": "kWh/kWp/Tag",
     "readings": "Messungen",
     "stale": "⚠️ Messwert möglicherweise veraltet",
@@ -147,7 +155,7 @@ const I18N = {
     "e_use_ha": "Home-Assistant-Standort verwenden",
     "e_lat": "Breitengrad",
     "e_lon": "Längengrad",
-    "e_ha_hint": "Wenn aktiviert, folgt die Karte automatisch dem unter Einstellungen → System → Allgemein hinterlegten Home-Assistant-Standort.",
+    "e_ha_hint": "Wenn aktiviert, folgt die Karte automatisch dem Standort, der in Home Assistant unter Einstellungen → System hinterlegt ist.",
     "description": "Zeigt Messpunkte von ortsnetz-auslastung.de rund um den Home-Assistant-Standort.",
     "g_emergency": "Notstrom",
     "emergency_legend": "aktiv (Clientmeldung)",
@@ -156,11 +164,392 @@ const I18N = {
     "emergency_inactive": "Notstrom nicht aktiv",
     "emergency_marker": "Messpunkt mit aktivem Notstrom. Zum Öffnen drücken.",
     "emergency_history": "Grau: Notstrom aktiv"
+  },
+  "fr": {
+    "basemap": "Fond de carte inaccessible (tiles.openfreemap.org)",
+    "g_low": "Sous-tension",
+    "g_normal": "Normal",
+    "g_high": "Surtension",
+    "below": "moins de 207 V",
+    "above": "plus de 253 V",
+    "coop_win": "Ctrl + molette pour zoomer sur la carte",
+    "coop_mac": "⌘ + molette pour zoomer sur la carte",
+    "coop_mobile": "Déplacez la carte avec deux doigts",
+    "no_data": "Aucune donnée de ortsnetz-auslastung.de – réessayez plus tard",
+    "not_loaded": "Intégration Ortsnetz Map non configurée",
+    "backend": "Serveur inaccessible – vérifiez l’intégration",
+    "loading": "Chargement des mesures …",
+    "error": "Erreur",
+    "maplibre": "Impossible de charger MapLibre",
+    "debug": "Zoom {zoom} · {set} points placés · {clusters} groupes ({clusterPoints} points) · {singles} points isolés visibles",
+    "point_title": "Point de mesure du réseau local",
+    "not_measured": "non mesuré",
+    "frequency": "Fréquence",
+    "pv_forecast": "Prévision PV",
+    "pv_unit": "kWh/kWc/jour",
+    "readings": "Mesures",
+    "stale": "⚠️ Mesure peut-être obsolète",
+    "last_reading": "Dernière mesure",
+    "history_loading": "Chargement de l’historique …",
+    "history_na": "Historique indisponible",
+    "no_history": "Aucune donnée d’historique",
+    "voltage24": "Tension (24 h)",
+    "no_voltage": "Aucune valeur de tension",
+    "freq24": "Fréquence du réseau (24 h)",
+    "no_freq": "Aucune valeur de fréquence",
+    "sites": "{n} sites, mesure toutes les 5 minutes",
+    "last24": "Mesures des dernières 24 heures :",
+    "current": "Points de mesure actuels :",
+    "marker_size": "Taille du marqueur :",
+    "pv_yield": "production PV attendue en kWh/kWc/jour",
+    "legend": "Légende",
+    "points": "{n} points de mesure",
+    "refresh_failed": "Échec de la mise à jour, dernières données : {t}",
+    "cluster": "Groupe de {n} points de mesure : {parts}. Touchez pour zoomer.",
+    "unknown": "inconnu",
+    "e_display": "Affichage",
+    "e_theme": "Apparence",
+    "e_theme_auto": "Automatique (selon le thème)",
+    "e_theme_light": "Clair",
+    "e_theme_dark": "Sombre",
+    "e_zoom": "Zoom",
+    "e_phase": "Phase pour la couleur des marqueurs",
+    "e_all_phases": "Toutes les phases (pire valeur)",
+    "e_refresh": "Intervalle de mise à jour",
+    "e_show_status": "Afficher l’état en bas à gauche",
+    "e_show_legend": "Afficher la légende en bas à droite",
+    "e_coop": "Deux doigts pour déplacer la carte (la page défile par-dessus)",
+    "e_coop_hint": "Si cette case est cochée, un doigt fait défiler la page et non la carte ; déplacez la carte et zoomez avec deux doigts, ou sur ordinateur zoomez avec Ctrl (Mac : ⌘) + molette.",
+    "e_size_hint": "La largeur et la hauteur se règlent dans l’onglet « Mise en page » de Home Assistant. La carte remplit entièrement la zone attribuée.",
+    "e_height": "Hauteur",
+    "e_height_grid": "Selon la grille de mise en page",
+    "e_height_screen": "Part de la hauteur de l’écran",
+    "e_height_landscape": "Paysage (ordinateur portable)",
+    "e_height_portrait": "Portrait (téléphone)",
+    "e_height_hint": "Part de la hauteur de l’écran sous la barre supérieure, séparément pour paysage et portrait ; 100 % remplit l’écran. L’onglet « Mise en page » ne règle alors que la largeur.",
+    "e_center": "Centre de la carte",
+    "e_use_ha": "Utiliser l’emplacement de Home Assistant",
+    "e_lat": "Latitude",
+    "e_lon": "Longitude",
+    "e_ha_hint": "Si cette option est activée, la carte suit l’emplacement défini dans Home Assistant sous Paramètres → Système.",
+    "description": "Affiche les points de mesure de ortsnetz-auslastung.de autour de l’emplacement de Home Assistant.",
+    "g_emergency": "Alimentation de secours",
+    "emergency_legend": "active (signalée par le client)",
+    "emergency_active": "Alimentation de secours active – signalée par le client",
+    "emergency_note": "Ne prouve pas une panne du réseau : un test ou une déconnexion manuelle peut aussi déclencher ce signalement.",
+    "emergency_inactive": "Alimentation de secours inactive",
+    "emergency_marker": "Point de mesure avec alimentation de secours active. Appuyez pour ouvrir.",
+    "emergency_history": "Gris : alimentation de secours active"
+  },
+  "es": {
+    "basemap": "Fondo del mapa no disponible (tiles.openfreemap.org)",
+    "g_low": "Subtensión",
+    "g_normal": "Normal",
+    "g_high": "Sobretensión",
+    "below": "menos de 207 V",
+    "above": "más de 253 V",
+    "coop_win": "Ctrl + rueda del ratón para ampliar el mapa",
+    "coop_mac": "⌘ + rueda del ratón para ampliar el mapa",
+    "coop_mobile": "Mueve el mapa con dos dedos",
+    "no_data": "Sin datos de ortsnetz-auslastung.de – inténtalo más tarde",
+    "not_loaded": "La integración Ortsnetz Map no está configurada",
+    "backend": "Servidor no disponible – revisa la integración",
+    "loading": "Cargando mediciones …",
+    "error": "Error",
+    "maplibre": "No se pudo cargar MapLibre",
+    "debug": "Zoom {zoom} · {set} puntos colocados · {clusters} grupos ({clusterPoints} puntos) · {singles} puntos sueltos visibles",
+    "point_title": "Punto de medición de la red local",
+    "not_measured": "sin medir",
+    "frequency": "Frecuencia",
+    "pv_forecast": "Previsión FV",
+    "pv_unit": "kWh/kWp/día",
+    "readings": "Mediciones",
+    "stale": "⚠️ La medición puede estar desactualizada",
+    "last_reading": "Última medición",
+    "history_loading": "Cargando historial …",
+    "history_na": "Historial no disponible",
+    "no_history": "Sin datos de historial",
+    "voltage24": "Tensión (24 h)",
+    "no_voltage": "Sin valores de tensión",
+    "freq24": "Frecuencia de la red (24 h)",
+    "no_freq": "Sin valores de frecuencia",
+    "sites": "{n} ubicaciones, medición cada 5 minutos",
+    "last24": "Mediciones de las últimas 24 horas:",
+    "current": "Puntos de medición actuales:",
+    "marker_size": "Tamaño del marcador:",
+    "pv_yield": "producción FV prevista en kWh/kWp/día",
+    "legend": "Leyenda",
+    "points": "{n} puntos de medición",
+    "refresh_failed": "Error al actualizar, últimos datos: {t}",
+    "cluster": "Grupo de {n} puntos de medición: {parts}. Toca para ampliar.",
+    "unknown": "desconocido",
+    "e_display": "Visualización",
+    "e_theme": "Apariencia",
+    "e_theme_auto": "Automática (según el tema)",
+    "e_theme_light": "Clara",
+    "e_theme_dark": "Oscura",
+    "e_zoom": "Zoom",
+    "e_phase": "Fase para el color de los marcadores",
+    "e_all_phases": "Todas las fases (peor valor)",
+    "e_refresh": "Intervalo de actualización",
+    "e_show_status": "Mostrar el estado abajo a la izquierda",
+    "e_show_legend": "Mostrar la leyenda abajo a la derecha",
+    "e_coop": "Dos dedos para mover el mapa (la página se desplaza sobre él)",
+    "e_coop_hint": "Si está marcada, un dedo desplaza la página y no el mapa; mueve y amplía el mapa con dos dedos, o amplía en el ordenador con Ctrl (Mac: ⌘) + rueda del ratón.",
+    "e_size_hint": "El ancho y la altura se ajustan en la pestaña «Diseño» de Home Assistant. El mapa ocupa toda la zona asignada.",
+    "e_height": "Altura",
+    "e_height_grid": "Según la cuadrícula de diseño",
+    "e_height_screen": "Parte de la altura de la pantalla",
+    "e_height_landscape": "Horizontal (portátil)",
+    "e_height_portrait": "Vertical (móvil)",
+    "e_height_hint": "Parte de la altura de la pantalla bajo la barra superior, por separado para horizontal y vertical; el 100 % llena la pantalla. La pestaña «Diseño» solo ajusta entonces el ancho.",
+    "e_center": "Centro del mapa",
+    "e_use_ha": "Usar la ubicación de Home Assistant",
+    "e_lat": "Latitud",
+    "e_lon": "Longitud",
+    "e_ha_hint": "Si está activada, el mapa sigue la ubicación definida en Home Assistant en Configuración → Sistema.",
+    "description": "Muestra los puntos de medición de ortsnetz-auslastung.de alrededor de la ubicación de Home Assistant.",
+    "g_emergency": "Alimentación de emergencia",
+    "emergency_legend": "activa (según el cliente)",
+    "emergency_active": "Alimentación de emergencia activa – comunicada por el cliente",
+    "emergency_note": "No demuestra un corte de la red: una prueba o una desconexión manual también puede activar el aviso.",
+    "emergency_inactive": "Alimentación de emergencia inactiva",
+    "emergency_marker": "Punto de medición con alimentación de emergencia activa. Pulsa para abrir.",
+    "emergency_history": "Gris: alimentación de emergencia activa"
+  },
+  "pt": {
+    "basemap": "Fundo do mapa indisponível (tiles.openfreemap.org)",
+    "g_low": "Subtensão",
+    "g_normal": "Normal",
+    "g_high": "Sobretensão",
+    "below": "abaixo de 207 V",
+    "above": "acima de 253 V",
+    "coop_win": "Ctrl + roda do rato para ampliar o mapa",
+    "coop_mac": "⌘ + roda do rato para ampliar o mapa",
+    "coop_mobile": "Mova o mapa com dois dedos",
+    "no_data": "Sem dados de ortsnetz-auslastung.de – tente mais tarde",
+    "not_loaded": "A integração Ortsnetz Map não está configurada",
+    "backend": "Servidor indisponível – verifique a integração",
+    "loading": "A carregar medições …",
+    "error": "Erro",
+    "maplibre": "Não foi possível carregar o MapLibre",
+    "debug": "Zoom {zoom} · {set} pontos colocados · {clusters} grupos ({clusterPoints} pontos) · {singles} pontos isolados visíveis",
+    "point_title": "Ponto de medição da rede local",
+    "not_measured": "não medido",
+    "frequency": "Frequência",
+    "pv_forecast": "Previsão FV",
+    "pv_unit": "kWh/kWp/dia",
+    "readings": "Medições",
+    "stale": "⚠️ A medição pode estar desatualizada",
+    "last_reading": "Última medição",
+    "history_loading": "A carregar o histórico …",
+    "history_na": "Histórico indisponível",
+    "no_history": "Sem dados de histórico",
+    "voltage24": "Tensão (24 h)",
+    "no_voltage": "Sem valores de tensão",
+    "freq24": "Frequência da rede (24 h)",
+    "no_freq": "Sem valores de frequência",
+    "sites": "{n} locais, medição a cada 5 minutos",
+    "last24": "Medições das últimas 24 horas:",
+    "current": "Pontos de medição atuais:",
+    "marker_size": "Tamanho do marcador:",
+    "pv_yield": "produção FV prevista em kWh/kWp/dia",
+    "legend": "Legenda",
+    "points": "{n} pontos de medição",
+    "refresh_failed": "Falha na atualização, últimos dados: {t}",
+    "cluster": "Grupo de {n} pontos de medição: {parts}. Toque para ampliar.",
+    "unknown": "desconhecido",
+    "e_display": "Visualização",
+    "e_theme": "Aspeto",
+    "e_theme_auto": "Automático (segue o tema)",
+    "e_theme_light": "Claro",
+    "e_theme_dark": "Escuro",
+    "e_zoom": "Zoom",
+    "e_phase": "Fase para a cor dos marcadores",
+    "e_all_phases": "Todas as fases (pior valor)",
+    "e_refresh": "Intervalo de atualização",
+    "e_show_status": "Mostrar o estado em baixo à esquerda",
+    "e_show_legend": "Mostrar a legenda em baixo à direita",
+    "e_coop": "Dois dedos para mover o mapa (a página desliza sobre ele)",
+    "e_coop_hint": "Se estiver marcada, um dedo desliza a página e não o mapa; mova e amplie o mapa com dois dedos ou, no computador, amplie com Ctrl (Mac: ⌘) + roda do rato.",
+    "e_size_hint": "A largura e a altura definem-se no separador «Layout» do Home Assistant. O mapa preenche toda a área atribuída.",
+    "e_height": "Altura",
+    "e_height_grid": "Segundo a grelha de layout",
+    "e_height_screen": "Parte da altura do ecrã",
+    "e_height_landscape": "Horizontal (portátil)",
+    "e_height_portrait": "Vertical (telemóvel)",
+    "e_height_hint": "Parte da altura do ecrã abaixo da barra superior, em separado para horizontal e vertical; 100 % preenche o ecrã. O separador «Layout» define então apenas a largura.",
+    "e_center": "Centro do mapa",
+    "e_use_ha": "Usar a localização do Home Assistant",
+    "e_lat": "Latitude",
+    "e_lon": "Longitude",
+    "e_ha_hint": "Se estiver ativada, o mapa segue a localização definida no Home Assistant em Configuração → Sistema.",
+    "description": "Mostra os pontos de medição de ortsnetz-auslastung.de em torno da localização do Home Assistant.",
+    "g_emergency": "Alimentação de emergência",
+    "emergency_legend": "ativa (comunicada pelo cliente)",
+    "emergency_active": "Alimentação de emergência ativa – comunicada pelo cliente",
+    "emergency_note": "Não prova uma falha da rede: um teste ou uma desconexão manual também pode gerar o aviso.",
+    "emergency_inactive": "Alimentação de emergência inativa",
+    "emergency_marker": "Ponto de medição com alimentação de emergência ativa. Prima para abrir.",
+    "emergency_history": "Cinzento: alimentação de emergência ativa"
+  },
+  "it": {
+    "basemap": "Sfondo della mappa non raggiungibile (tiles.openfreemap.org)",
+    "g_low": "Sottotensione",
+    "g_normal": "Normale",
+    "g_high": "Sovratensione",
+    "below": "sotto 207 V",
+    "above": "sopra 253 V",
+    "coop_win": "Ctrl + rotellina del mouse per ingrandire la mappa",
+    "coop_mac": "⌘ + rotellina del mouse per ingrandire la mappa",
+    "coop_mobile": "Sposta la mappa con due dita",
+    "no_data": "Nessun dato da ortsnetz-auslastung.de – riprova più tardi",
+    "not_loaded": "Integrazione Ortsnetz Map non configurata",
+    "backend": "Server non raggiungibile – controlla l’integrazione",
+    "loading": "Caricamento delle misure …",
+    "error": "Errore",
+    "maplibre": "Impossibile caricare MapLibre",
+    "debug": "Zoom {zoom} · {set} punti inseriti · {clusters} gruppi ({clusterPoints} punti) · {singles} punti singoli visibili",
+    "point_title": "Punto di misura della rete locale",
+    "not_measured": "non misurata",
+    "frequency": "Frequenza",
+    "pv_forecast": "Previsione FV",
+    "pv_unit": "kWh/kWp/giorno",
+    "readings": "Misure",
+    "stale": "⚠️ La misura potrebbe non essere aggiornata",
+    "last_reading": "Ultima misura",
+    "history_loading": "Caricamento dello storico …",
+    "history_na": "Storico non disponibile",
+    "no_history": "Nessun dato storico",
+    "voltage24": "Tensione (24 h)",
+    "no_voltage": "Nessun valore di tensione",
+    "freq24": "Frequenza di rete (24 h)",
+    "no_freq": "Nessun valore di frequenza",
+    "sites": "{n} siti, misura ogni 5 minuti",
+    "last24": "Misure delle ultime 24 ore:",
+    "current": "Punti di misura attuali:",
+    "marker_size": "Dimensione dell’indicatore:",
+    "pv_yield": "produzione FV prevista in kWh/kWp/giorno",
+    "legend": "Legenda",
+    "points": "{n} punti di misura",
+    "refresh_failed": "Aggiornamento non riuscito, ultimi dati: {t}",
+    "cluster": "Gruppo di {n} punti di misura: {parts}. Tocca per ingrandire.",
+    "unknown": "sconosciuto",
+    "e_display": "Visualizzazione",
+    "e_theme": "Aspetto",
+    "e_theme_auto": "Automatico (segue il tema)",
+    "e_theme_light": "Chiaro",
+    "e_theme_dark": "Scuro",
+    "e_zoom": "Zoom",
+    "e_phase": "Fase per il colore degli indicatori",
+    "e_all_phases": "Tutte le fasi (valore peggiore)",
+    "e_refresh": "Intervallo di aggiornamento",
+    "e_show_status": "Mostra lo stato in basso a sinistra",
+    "e_show_legend": "Mostra la legenda in basso a destra",
+    "e_coop": "Due dita per spostare la mappa (la pagina scorre sopra di essa)",
+    "e_coop_hint": "Se selezionata, un dito fa scorrere la pagina e non la mappa; sposta e ingrandisci la mappa con due dita, oppure al computer ingrandisci con Ctrl (Mac: ⌘) + rotellina del mouse.",
+    "e_size_hint": "Larghezza e altezza si impostano nella scheda «Layout» di Home Assistant. La mappa riempie tutta l’area assegnata.",
+    "e_height": "Altezza",
+    "e_height_grid": "Dalla griglia del layout",
+    "e_height_screen": "Quota dell’altezza dello schermo",
+    "e_height_landscape": "Orizzontale (portatile)",
+    "e_height_portrait": "Verticale (telefono)",
+    "e_height_hint": "Quota dell’altezza dello schermo sotto la barra superiore, separata per orizzontale e verticale; il 100 % riempie lo schermo. La scheda «Layout» imposta allora solo la larghezza.",
+    "e_center": "Centro della mappa",
+    "e_use_ha": "Usa la posizione di Home Assistant",
+    "e_lat": "Latitudine",
+    "e_lon": "Longitudine",
+    "e_ha_hint": "Se attiva, la mappa segue la posizione impostata in Home Assistant in Impostazioni → Sistema.",
+    "description": "Mostra i punti di misura di ortsnetz-auslastung.de intorno alla posizione di Home Assistant.",
+    "g_emergency": "Alimentazione di emergenza",
+    "emergency_legend": "attiva (segnalata dal client)",
+    "emergency_active": "Alimentazione di emergenza attiva – segnalata dal client",
+    "emergency_note": "Non dimostra un guasto della rete: anche un test o un distacco manuale può generare la segnalazione.",
+    "emergency_inactive": "Alimentazione di emergenza non attiva",
+    "emergency_marker": "Punto di misura con alimentazione di emergenza attiva. Premi per aprire.",
+    "emergency_history": "Grigio: alimentazione di emergenza attiva"
+  },
+  "uk": {
+    "basemap": "Тло карти недоступне (tiles.openfreemap.org)",
+    "g_low": "Занижена напруга",
+    "g_normal": "Норма",
+    "g_high": "Завищена напруга",
+    "below": "нижче 207 V",
+    "above": "вище 253 V",
+    "coop_win": "Ctrl + коліщатко миші, щоб масштабувати карту",
+    "coop_mac": "⌘ + коліщатко миші, щоб масштабувати карту",
+    "coop_mobile": "Рухайте карту двома пальцями",
+    "no_data": "Немає даних від ortsnetz-auslastung.de – спробуйте пізніше",
+    "not_loaded": "Інтеграцію Ortsnetz Map не налаштовано",
+    "backend": "Сервер недоступний – перевірте інтеграцію",
+    "loading": "Завантаження вимірювань …",
+    "error": "Помилка",
+    "maplibre": "Не вдалося завантажити MapLibre",
+    "debug": "Масштаб {zoom} · точок на карті: {set} · груп: {clusters} (точок: {clusterPoints}) · видимих окремих точок: {singles}",
+    "point_title": "Точка вимірювання місцевої мережі",
+    "not_measured": "не вимірюється",
+    "frequency": "Частота",
+    "pv_forecast": "Прогноз СЕС",
+    "pv_unit": "kWh/kWp/день",
+    "readings": "Вимірювань",
+    "stale": "⚠️ Вимірювання може бути застарілим",
+    "last_reading": "Останнє вимірювання",
+    "history_loading": "Завантаження історії …",
+    "history_na": "Історія недоступна",
+    "no_history": "Немає даних історії",
+    "voltage24": "Напруга (24 год)",
+    "no_voltage": "Немає значень напруги",
+    "freq24": "Частота мережі (24 год)",
+    "no_freq": "Немає значень частоти",
+    "sites": "Місць: {n}, вимірювання кожні 5 хвилин",
+    "last24": "Вимірювання за останні 24 години:",
+    "current": "Поточні точки вимірювання:",
+    "marker_size": "Розмір позначки:",
+    "pv_yield": "очікуване виробництво СЕС у kWh/kWp/день",
+    "legend": "Легенда",
+    "points": "Точок вимірювання: {n}",
+    "refresh_failed": "Не вдалося оновити, останні дані: {t}",
+    "cluster": "Група, точок вимірювання: {n} ({parts}). Торкніться, щоб наблизити.",
+    "unknown": "невідомо",
+    "e_display": "Відображення",
+    "e_theme": "Вигляд",
+    "e_theme_auto": "Автоматично (за темою)",
+    "e_theme_light": "Світлий",
+    "e_theme_dark": "Темний",
+    "e_zoom": "Масштаб",
+    "e_phase": "Фаза для кольору позначок",
+    "e_all_phases": "Усі фази (найгірше значення)",
+    "e_refresh": "Інтервал оновлення",
+    "e_show_status": "Показувати стан унизу ліворуч",
+    "e_show_legend": "Показувати легенду внизу праворуч",
+    "e_coop": "Два пальці, щоб рухати карту (сторінка прокручується поверх неї)",
+    "e_coop_hint": "Якщо позначено, один палець прокручує сторінку, а не карту; рухайте й масштабуйте карту двома пальцями, а на комп’ютері масштабуйте за допомогою Ctrl (Mac: ⌘) + коліщатко миші.",
+    "e_size_hint": "Ширину й висоту можна задати на вкладці «Макет» у Home Assistant. Карта повністю заповнює виділену область.",
+    "e_height": "Висота",
+    "e_height_grid": "За сіткою макета",
+    "e_height_screen": "Частка висоти екрана",
+    "e_height_landscape": "Горизонтально (ноутбук)",
+    "e_height_portrait": "Вертикально (телефон)",
+    "e_height_hint": "Частка висоти екрана під верхньою панеллю, окремо для горизонтальної та вертикальної орієнтації; 100 % заповнює екран. Тоді вкладка «Макет» задає лише ширину.",
+    "e_center": "Центр карти",
+    "e_use_ha": "Використовувати розташування Home Assistant",
+    "e_lat": "Широта",
+    "e_lon": "Довгота",
+    "e_ha_hint": "Якщо ввімкнено, карта використовує розташування, задане в Home Assistant у розділі Налаштування → Система.",
+    "description": "Показує точки вимірювання ortsnetz-auslastung.de навколо розташування Home Assistant.",
+    "g_emergency": "Аварійне живлення",
+    "emergency_legend": "активне (за даними клієнта)",
+    "emergency_active": "Аварійне живлення активне – за повідомленням клієнта",
+    "emergency_note": "Це не доводить збій мережі: повідомлення може спричинити також тест або ручне від’єднання.",
+    "emergency_inactive": "Аварійне живлення неактивне",
+    "emergency_marker": "Точка вимірювання з активним аварійним живленням. Натисніть, щоб відкрити.",
+    "emergency_history": "Сірий: аварійне живлення активне"
   }
 };
 function cardLang(hass) {
   const code = hass?.locale?.language || hass?.language || globalThis.document?.querySelector?.("home-assistant")?.hass?.locale?.language || globalThis.navigator?.language || "en";
-  return String(code).toLowerCase().startsWith("de") ? "de" : "en";
+  const lang = String(code).toLowerCase().split(/[-_]/)[0];
+  return Object.hasOwn(I18N, lang) ? lang : "en";
 }
 function texts(hass) {
   return I18N[cardLang(hass)];
@@ -169,7 +558,7 @@ function fill(text, values) {
   return text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ""));
 }
 function timeLocale(hass) {
-  return hass?.locale?.language || hass?.language || (cardLang(hass) === "de" ? "de-DE" : "en");
+  return hass?.locale?.language || hass?.language || cardLang(hass);
 }
 
 function fallbackStyle(dark) {
@@ -181,23 +570,13 @@ function fallbackStyle(dark) {
 }
 
 const SOURCE_ID = "ortsnetz-points";
-// Eigene Quelle (gleiche Daten und Cluster-Einstellungen) nur für den Zähler: Kann
-// MapLibre die Schrift nicht laden, verwirft es die ganze Kachel dieser Quelle.
-// So fehlt dann nur die Zahl, Cluster und Einzelpunkte bleiben sichtbar.
-const LABEL_SOURCE_ID = "ortsnetz-cluster-labels";
 const CLUSTER_LAYER_ID = "ortsnetz-clusters";
-const COUNT_LAYER_ID = "ortsnetz-cluster-count";
 const LAYER_ID = "ortsnetz-points"; // Einzelpunkte
 // Eigene Layer von unten nach oben.
-const OWN_LAYER_IDS = [CLUSTER_LAYER_ID, COUNT_LAYER_ID, LAYER_ID];
+const OWN_LAYER_IDS = [CLUSTER_LAYER_ID, LAYER_ID];
 // MapLibre fasst bis Zoom 11 zusammen, ab Zoom 12 erscheinen nur Einzelpunkte.
 const CLUSTER_MAX_ZOOM = 11;
 const CLUSTER_RADIUS = 45;
-// Cluster als Tortendiagramme (HTML-Marker über dem Cluster-Kreis). false schaltet auf
-// die Rückfallebene: einfarbiger Kreis mit Zahl aus dem Symbol-Layer.
-const CLUSTER_PIES = true;
-// Schrift aus dem Glyphensatz beider OpenFreeMap-Stile (Liberty und Dark).
-const COUNT_FONT = ["Noto Sans Regular"];
 // Treffbereich um den Tipp- bzw. Klickpunkt in Pixeln (Touch).
 const HIT_TOLERANCE = 10;
 // Abstand des Popups zum Kartenrand in Pixeln.
@@ -345,7 +724,7 @@ function loadMapLibre() {
       // Fehlgeschlagenes Laden nicht zwischenspeichern, damit ein späterer Versuch neu lädt.
       mapLibrePromise = undefined;
       script?.remove();
-      reject(new Error("MapLibre konnte nicht geladen werden"));
+      reject(Object.assign(new Error("MapLibre could not be loaded"), { code: "maplibre" }));
     };
     // Geladen, aber ohne Bibliothek (z. B. Fehler beim Ausführen in einem alten WebView):
     // Script ebenfalls entfernen. Sonst wartete der nächste Versuch auf ein load-Ereignis,
@@ -471,20 +850,15 @@ function hashString(text) {
   return `${text.length}:${(h2 >>> 0).toString(16)}${(h1 >>> 0).toString(16)}`;
 }
 
-// Für setStyle: eigene Quellen und alle eigenen Layer (in ihrer Reihenfolge) in den
-// neuen Stil übernehmen. Ohne Glyphen im neuen Stil entfällt der Zähler (Symbol-Layer).
+// Für setStyle: eigene Quelle und alle eigenen Layer (in ihrer Reihenfolge) in den
+// neuen Stil übernehmen.
 function keepOwnLayers(previous, next) {
   const source = previous?.sources?.[SOURCE_ID];
   if (!source) return next;
-  const own = (previous.layers || []).filter(
-    (layer) => OWN_LAYER_IDS.includes(layer.id) && (layer.type !== "symbol" || next.glyphs),
-  );
-  const sources = { ...next.sources, [SOURCE_ID]: source };
-  const labels = previous.sources[LABEL_SOURCE_ID];
-  if (labels && own.some((layer) => layer.source === LABEL_SOURCE_ID)) sources[LABEL_SOURCE_ID] = labels;
+  const own = (previous.layers || []).filter((layer) => OWN_LAYER_IDS.includes(layer.id));
   return {
     ...next,
-    sources,
+    sources: { ...next.sources, [SOURCE_ID]: source },
     layers: [...next.layers.filter((layer) => !OWN_LAYER_IDS.includes(layer.id)), ...own],
   };
 }
@@ -645,6 +1019,7 @@ class OrtsnetzMapCard extends HTMLElement {
     this._initialized = false;
     this._debugWatched = false;
     clearTimeout(this._styleTimer);
+    this._scheduleStyleRetry(null);
     clearTimeout(this._problemTimer);
     this._problemTimer = null;
     this._mapProblem = null;
@@ -770,7 +1145,7 @@ class OrtsnetzMapCard extends HTMLElement {
 
       this._map = new maplibregl.Map({
         container: this._mapElement,
-        style: dark ? OPENFREEMAP_DARK_STYLE : OPENFREEMAP_LIGHT_STYLE,
+        style: this._styleUrl(),
         center: this._initialCenter(),
         zoom: Number(this._config.zoom),
         // Kompakt: nur das (i), die Quellenangabe klappt auf. Mit eigenem Eintrag, sonst
@@ -827,7 +1202,8 @@ class OrtsnetzMapCard extends HTMLElement {
       // und nach 15, 30 und 60 s erneut versuchen.
       this._destroy(false);
       this._statusElement = this._root.querySelector(".ortsnetz-status");
-      this._setStatus(`${texts(this._hass).error}: ${error?.message || error}`);
+      const T = texts(this._hass);
+      this._setStatus(`${T.error}: ${error?.code === "maplibre" ? T.maplibre : error?.message || error}`);
       this._scheduleInitRetry();
     }
   }
@@ -896,23 +1272,20 @@ class OrtsnetzMapCard extends HTMLElement {
     this._map.on("style.load", () => {
       this._styleReady = true;
       clearTimeout(this._styleTimer);
-      if (!this._fallbackActive) this._setMapProblem(null);
+      if (!this._styleRetryUrl) this._setMapProblem(null);
       this._syncSource();
     });
     // Mit eigenem Handler gibt MapLibre Fehler nicht mehr einzeln auf der Konsole aus.
     this._map.on("error", (event) => this._handleMapError(event));
-    // Lädt wieder eine Kachel der Basiskarte, ist das Problem vorbei.
+    // Lädt wieder eine Kachel der Basiskarte, ist das Problem vorbei. Fehlt noch der Stil oder
+    // eine Quelle, sagt eine Kachel aus einer anderen Quelle nichts darüber.
     this._map.on("sourcedata", (event) => {
-      if (event?.tile && !this._fallbackActive && !this._isOwnSource(event.sourceId)) this._setMapProblem(null);
+      if (event?.tile && !this._styleRetryUrl && event.sourceId !== SOURCE_ID) this._setMapProblem(null);
     });
     if (this._config.debug) this._watchDebug();
     // Einmal je Frame: Torten für die gerade gezeichneten Cluster anlegen, ändern, entfernen.
     // Ihre Position führt MapLibre bei jeder Bewegung selbst nach.
     this._map.on("render", () => this._updatePies());
-  }
-
-  _isOwnSource(id) {
-    return id === SOURCE_ID || id === LABEL_SOURCE_ID;
   }
 
   // Lädt der Stil nicht innerhalb von STYLE_TIMEOUT_MS, auf den Ersatzstil wechseln.
@@ -925,13 +1298,17 @@ class OrtsnetzMapCard extends HTMLElement {
   }
 
   _handleMapError(event) {
-    // Fehler der eigenen Quellen (z. B. Schrift für den Zähler) betreffen nicht die Basiskarte.
-    if (this._isOwnSource(event?.sourceId)) return;
+    // Fehler der eigenen Quelle betreffen nicht die Basiskarte.
+    if (event?.sourceId === SOURCE_ID) return;
     if (!this._styleReady && !event?.sourceId) {
       this._useFallbackStyle();
       return;
     }
     this._setMapProblem(texts(this._hass).basemap);
+    // Fehler ohne Kachel: Die Beschreibung der Quelle fehlt (der Stil kam z. B. noch aus dem
+    // Browserspeicher). MapLibre fragt sie nicht noch einmal an, anders als einzelne Kacheln.
+    const url = !event?.tile && this._map?.getStyle()?.sources?.[event?.sourceId]?.url;
+    if (url) this._scheduleStyleRetry(url);
   }
 
   _useFallbackStyle() {
@@ -940,7 +1317,38 @@ class OrtsnetzMapCard extends HTMLElement {
     clearTimeout(this._styleTimer);
     this._setMapProblem(texts(this._hass).basemap);
     // Eigene Quelle und Layer legt style.load danach neu an (_syncSource).
+    this._scheduleStyleRetry(this._styleUrl());
     this._map.setStyle(fallbackStyle(Boolean(this._lastThemeDark)), { diff: false });
+  }
+
+  // Adresse, die fehlte, später erneut anfragen; null beendet die Versuche.
+  _scheduleStyleRetry(url) {
+    clearTimeout(this._styleRetryTimer);
+    this._styleRetryUrl = url;
+    if (url) this._styleRetryTimer = setTimeout(() => this._retryStyle(), STYLE_RETRY_MS);
+  }
+
+  // Erst nur anfragen, ob die Adresse erreichbar ist: Ein setStyle auf Verdacht ließe die
+  // Punkte bei jedem Fehlversuch kurz verschwinden.
+  async _retryStyle() {
+    const map = this._map;
+    const url = this._styleRetryUrl;
+    if (!map || !url) return;
+    let reachable = false;
+    if (!document.hidden) {
+      try {
+        reachable = (await fetch(url)).ok;
+      } catch (error) {
+        // Weiter offline.
+      }
+    }
+    if (map !== this._map || url !== this._styleRetryUrl) return;
+    if (reachable) this._loadStyle();
+    else this._scheduleStyleRetry(url);
+  }
+
+  _styleUrl() {
+    return this._lastThemeDark ? OPENFREEMAP_DARK_STYLE : OPENFREEMAP_LIGHT_STYLE;
   }
 
   // Beim WebSocket von Home Assistant für "ready" (Wiederverbindung) anmelden; wechselt
@@ -998,7 +1406,9 @@ class OrtsnetzMapCard extends HTMLElement {
   }
 
   _isStale(point) {
-    if (point.stale !== undefined && point.stale !== null) return isStaleFlag(point.stale);
+    if (isStaleFlag(point.stale)) return true;
+    // Bei einem Ausfall der API stammt ein "nicht veraltet" noch vom letzten Abruf.
+    if (point.stale !== undefined && point.stale !== null && !this._currentData?.fetch_failed) return false;
     const time = Date.parse(point.observed_at);
     return Number.isFinite(time) && Date.now() - time > STALE_AFTER_MS;
   }
@@ -1141,7 +1551,7 @@ class OrtsnetzMapCard extends HTMLElement {
         ${this._phaseRow("L3", p.l3_v)}
         <div style="margin-top:8px">
           ${T.frequency}: <span class="popup-value">${frequency !== null ? frequency.toFixed(2) + " Hz" : "–"}</span><br>
-          ${yieldValue !== null ? `PV-Forecast: <span class="popup-value">${forecastKwh !== null ? forecastKwh.toFixed(1) + " kWh · " : ""}${yieldValue.toFixed(2)} ${T.pv_unit}</span><br>` : ""}
+          ${yieldValue !== null ? `${T.pv_forecast}: <span class="popup-value">${forecastKwh !== null ? forecastKwh.toFixed(1) + " kWh · " : ""}${yieldValue.toFixed(2)} ${T.pv_unit}</span><br>` : ""}
           ${T.readings}: <span class="popup-value">${sampleCount !== null ? Math.round(sampleCount) : "–"}</span>
         </div>
         ${stale ? `<div class="popup-warning">${T.stale}</div>` : ""}
@@ -1310,6 +1720,7 @@ class OrtsnetzMapCard extends HTMLElement {
   }
 
   // Bevorzugt die Zähler der letzten 24 Stunden vom Server, sonst die aktuellen Messpunkte.
+  // Die Zähler gelten für alle Phasen; bei einer gewählten Phase passen sie nicht zur Karte.
   _statusCounts() {
     const counts = Object.fromEntries([...STATUSES.map((s) => [s.key, 0]), [EMERGENCY_KEY, 0]]);
     let withForecast = false;
@@ -1318,7 +1729,7 @@ class OrtsnetzMapCard extends HTMLElement {
     }
 
     const stats = this._currentData?.threshold_stats;
-    const fromServer = stats && STATUSES.every((s) => Number.isFinite(Number(stats[STATS_FIELDS[s.key]])));
+    const fromServer = this._config.phase === "auto" && stats && STATUSES.every((s) => Number.isFinite(Number(stats[STATS_FIELDS[s.key]])));
     if (fromServer) {
       for (const s of STATUSES) counts[s.key] = Number(stats[STATS_FIELDS[s.key]]);
     } else {
@@ -1435,15 +1846,19 @@ class OrtsnetzMapCard extends HTMLElement {
     const dark = this._isDarkTheme();
     if (dark === this._lastThemeDark) return;
     this._lastThemeDark = dark;
-    // Auch nach einem Ausfall wieder den echten Stil versuchen.
+    this._loadStyle();
+  }
+
+  // Echten Stil laden, beim Themewechsel und nach einem Ausfall.
+  _loadStyle() {
+    this._scheduleStyleRetry(null);
     this._fallbackActive = false;
     this._watchStyle();
     // Eigene Quelle und Layer in den neuen Stil übernehmen; ohne transformStyle
     // entfernt MapLibre sie beim Stil-Diff und die Punkte verschwinden.
     // Danach legt style.load fehlende Quelle/Layer an (_syncSource). diff: false, weil
-    // MapLibre einen per Diff übernommenen Stil ohne style.load einsetzt; dann fehlte
-    // z. B. der Zähler, wenn der neue Stil Glyphen hat und der alte nicht.
-    this._map.setStyle(dark ? OPENFREEMAP_DARK_STYLE : OPENFREEMAP_LIGHT_STYLE, {
+    // MapLibre einen per Diff übernommenen Stil ohne style.load einsetzt.
+    this._map.setStyle(this._styleUrl(), {
       diff: false,
       transformStyle: keepOwnLayers,
     });
@@ -1467,8 +1882,10 @@ class OrtsnetzMapCard extends HTMLElement {
       this._applyScale(data);
       this._renderLegend();
       this._renderPoints(data);
-      this._dataTime = new Date().toLocaleTimeString(timeLocale(this._hass), { hour: "2-digit", minute: "2-digit" });
-      this._setStatus(`${fill(texts(this._hass).points, { n: data.points?.length ?? 0 })} · ${this._dataTime}`);
+      this._dataTime = this._formatDataTime(Date.now() - (toNumber(data.data_age) ?? 0) * 1000);
+      this._setStatus(data.fetch_failed
+        ? fill(texts(this._hass).refresh_failed, { t: this._dataTime })
+        : `${fill(texts(this._hass).points, { n: data.points?.length ?? 0 })} · ${this._dataTime}`);
       this._retryCount = 0;
       clearTimeout(this._retryTimer);
       this._retryTimer = null;
@@ -1644,15 +2061,11 @@ class OrtsnetzMapCard extends HTMLElement {
     const map = this._map;
     if (!map) return false;
     try {
-      const style = map.getStyle();
-      if (!style) return false;
-      const withCount = Boolean(style.glyphs) && !OrtsnetzMapCard.clusterPies;
-      const sourceIds = withCount ? [SOURCE_ID, LABEL_SOURCE_ID] : [SOURCE_ID];
-      // Fehlt eine Quelle, bekommen alle beim nächsten _syncSource die aktuellen Daten.
-      if (sourceIds.some((id) => !map.getSource(id))) this._sourceHash = null;
-      for (const id of sourceIds) {
-        if (map.getSource(id)) continue;
-        map.addSource(id, {
+      if (!map.getStyle()) return false;
+      if (!map.getSource(SOURCE_ID)) {
+        // Eine neue Quelle bekommt beim nächsten _syncSource die aktuellen Daten.
+        this._sourceHash = null;
+        map.addSource(SOURCE_ID, {
           type: "geojson",
           data: this._featureCollection(),
           cluster: true,
@@ -1661,7 +2074,7 @@ class OrtsnetzMapCard extends HTMLElement {
           clusterProperties: CLUSTER_PROPERTIES,
         });
       }
-      const layers = this._layers(withCount);
+      const layers = this._layers();
       layers.forEach((layer, index) => {
         if (map.getLayer(layer.id)) return;
         // Vor dem nächsten vorhandenen eigenen Layer einfügen, damit die Reihenfolge stimmt.
@@ -1679,8 +2092,7 @@ class OrtsnetzMapCard extends HTMLElement {
     if (!this._ensureSource()) return;
     const map = this._map;
     if (this._sourceHash !== this._featuresHash) {
-      const data = this._featureCollection();
-      for (const id of [SOURCE_ID, LABEL_SOURCE_ID]) map.getSource(id)?.setData(data);
+      map.getSource(SOURCE_ID).setData(this._featureCollection());
       this._sourceHash = this._featuresHash;
     }
     const color = this._clusterColor();
@@ -1697,7 +2109,7 @@ class OrtsnetzMapCard extends HTMLElement {
   // dienen nur der Änderungsprüfung, damit bei Bewegung nichts neu aufgebaut wird.
   _updatePies() {
     const map = this._map;
-    if (!map || !OrtsnetzMapCard.clusterPies || !this._maplibregl) return;
+    if (!map || !this._maplibregl) return;
     // Während eines Stilwechsels fehlt der Layer: Marker bis dahin stehen lassen.
     if (!map.getLayer(CLUSTER_LAYER_ID)) return;
     const seen = new Set();
@@ -1796,8 +2208,8 @@ class OrtsnetzMapCard extends HTMLElement {
     return expression;
   }
 
-  _layers(withCount) {
-    const layers = [
+  _layers() {
+    return [
       {
         id: CLUSTER_LAYER_ID,
         type: "circle",
@@ -1810,24 +2222,6 @@ class OrtsnetzMapCard extends HTMLElement {
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 2,
           "circle-opacity": 0.95,
-        },
-      },
-      {
-        id: COUNT_LAYER_ID,
-        type: "symbol",
-        source: LABEL_SOURCE_ID,
-        filter: ["has", "point_count"],
-        layout: {
-          "text-field": ["get", "point_count_abbreviated"],
-          "text-font": COUNT_FONT,
-          "text-size": 13,
-          "text-allow-overlap": true,
-          "text-ignore-placement": true,
-        },
-        paint: {
-          "text-color": "#ffffff",
-          "text-halo-color": "rgba(0,0,0,0.55)",
-          "text-halo-width": 1.2,
         },
       },
       {
@@ -1851,7 +2245,6 @@ class OrtsnetzMapCard extends HTMLElement {
         },
       },
     ];
-    return withCount ? layers : layers.filter((layer) => layer.id !== COUNT_LAYER_ID);
   }
 
   // ---- Diagnose (Option debug) ----------------------------------------------
@@ -1881,9 +2274,14 @@ class OrtsnetzMapCard extends HTMLElement {
   _updateDebug() {
     if (!this._debugElement || !this._config.debug || !this._map) return;
     const stats = this._debugStats();
-    const zoom = stats.zoom.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    this._debugElement.textContent =
-      `Zoom ${zoom} · ${stats.set} Punkte gesetzt · ${stats.clusters} Cluster (${stats.clusterPoints} Punkte) · ${stats.singles} Einzel sichtbar`;
+    const zoom = stats.zoom.toLocaleString(timeLocale(this._hass), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    this._debugElement.textContent = fill(texts(this._hass).debug, { ...stats, zoom });
+  }
+
+  // Uhrzeit der Daten, an einem anderen Tag mit Datum.
+  _formatDataTime(time) {
+    if (new Date(time).toDateString() !== new Date().toDateString()) return this._formatDate(time);
+    return new Date(time).toLocaleTimeString(timeLocale(this._hass), { hour: "2-digit", minute: "2-digit" });
   }
 
   _formatDate(value) {
@@ -1930,9 +2328,6 @@ class OrtsnetzMapCard extends HTMLElement {
       min_rows: 3,
     };
   }
-
-  // Rückfallebene: false zeichnet Cluster als Kreis mit Zahl statt als Torte.
-  static clusterPies = CLUSTER_PIES;
 
   // Ohne DOM testbar (Vitest).
   static popupPanOffset(...args) { return popupPanOffset(...args); }
