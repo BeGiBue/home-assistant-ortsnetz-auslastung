@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.5.1 — 2026-12-30
+
+- The integration settings also show the European texts for regional variants of Portuguese and Spanish, like the card already does. Before, they were in English. / Die Einstellungen der Integration zeigen auch bei regionalen Varianten von Portugiesisch und Spanisch die europäischen Texte, wie die Karte bisher schon. Zuvor waren sie Englisch.
+
 ## 3.5.0 — 2026-12-30
 
 - **New: French, Spanish, Portuguese, Italian and Ukrainian** for the card, its editor and the integration settings. / **Neu: Französisch, Spanisch, Portugiesisch, Italienisch und Ukrainisch** für die Karte, ihren Editor und die Einstellungen der Integration.

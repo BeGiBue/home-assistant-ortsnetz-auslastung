@@ -23,7 +23,7 @@ Home Assistant integration with a dashboard card for the public measuring points
 - Optional height as a share of the screen below the top bar, set separately for landscape (laptop) and portrait (phone); 100 % fills the screen. YAML: `height: screen`, `height_landscape: 100`, `height_portrait: 70` (20–100).
 - On-demand fetching without background polling and a shared 5-minute cache. The card loads automatically without a dashboard resource.
 
-The integration and the card follow the language of Home Assistant: English, French, German, Italian, Portuguese, Spanish or Ukrainian. Any other language shows English.
+The integration and the card follow the language of Home Assistant: English, French, German, Italian, Portuguese, Spanish or Ukrainian. Regional variants of Portuguese and Spanish use the European texts. Any other language shows English.
 
 ### Requirements
 
@@ -66,7 +66,7 @@ Home-Assistant-Integration mit Dashboard-Karte für die öffentlichen Messpunkte
 - Optional Höhe als Anteil des Bildschirms unter der Kopfleiste, getrennt einstellbar für Querformat (Laptop) und Hochformat (Handy). 100 % füllt den Bildschirm. YAML: `height: screen`, `height_landscape: 100`, `height_portrait: 70` (20–100).
 - Bedarfsgesteuerter Abruf ohne Hintergrund-Polling mit gemeinsamem 5-Minuten-Cache. Die Karte wird automatisch geladen und braucht keine Dashboard-Ressource.
 
-Integration und Karte richten sich nach der Sprache von Home Assistant: Deutsch, Englisch, Französisch, Italienisch, Portugiesisch, Spanisch oder Ukrainisch. Bei jeder anderen Sprache erscheinen sie auf Englisch.
+Integration und Karte richten sich nach der Sprache von Home Assistant: Deutsch, Englisch, Französisch, Italienisch, Portugiesisch, Spanisch oder Ukrainisch. Regionale Varianten von Portugiesisch und Spanisch zeigen die europäischen Texte. Bei jeder anderen Sprache erscheinen sie auf Englisch.
 
 ### Voraussetzungen
 
