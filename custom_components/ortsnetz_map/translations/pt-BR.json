@@ -1,0 +1,30 @@
+{
+  "title": "Ortsnetz Map",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configurar o Ortsnetz Map",
+        "description": "Configura a obtenção dos pontos de medição de ortsnetz-auslastung.de pelo servidor. O mapa usa automaticamente a localização do Home Assistant como centro."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "O Ortsnetz Map já está configurado."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opções do Ortsnetz Map",
+        "description": "Define durante quanto tempo os dados obtidos (pontos de medição, contadores de 24 horas e históricos) ficam em cache e quanto tempo se espera após uma falha. A integração é recarregada depois de guardar.",
+        "data": {
+          "cache_max_age": "Duração da cache",
+          "retry_after_error": "Pausa após um erro"
+        },
+        "data_description": {
+          "cache_max_age": "Durante este tempo, os pontos de medição, contadores e históricos são apresentados sem nova consulta (60–3600 s, predefinição 300 s).",
+          "retry_after_error": "Durante este tempo não há nova tentativa após uma consulta falhada; os dados existentes continuam disponíveis (30–600 s, predefinição 60 s)."
+        }
+      }
+    }
+  }
+}

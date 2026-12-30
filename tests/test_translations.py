@@ -31,3 +31,10 @@ def test_translation_is_complete(language: str) -> None:
         (COMPONENT / "translations" / f"{language}.json").read_text(encoding="utf-8")
     )
     assert _keys(texts) == _keys(strings)
+
+
+@pytest.mark.parametrize(("variant", "language"), [("es-419", "es"), ("pt-BR", "pt")])
+def test_variants_equal_the_european_texts(variant: str, language: str) -> None:
+    """Home Assistant only loads exact matches, so variants are copies."""
+    folder = COMPONENT / "translations"
+    assert (folder / f"{variant}.json").read_bytes() == (folder / f"{language}.json").read_bytes()
